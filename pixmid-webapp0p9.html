@@ -1,0 +1,3561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=0.8">
+<title>PIDI - PIXEL to MIDI Animation Conflation</title>
+
+<!-- Tailwind CSS CDN -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          'pixmid-primary': '#000000',
+          'pixmid-secondary': '#1a1a1a',
+          'pixmid-tertiary': '#2a2a2a',
+          'pixmid-accent': '#222621',
+          'pixmid-accent-light': '#265733',
+        }
+      }
+    }
+  }
+</script>
+
+<style>
+:root {
+    /* === PIXMID THEME VARIABLES === */
+    /* Main Colors */
+    --bg-primary: #000000;
+    --bg-secondary: #000000;
+    --bg-tertiary: #1a1a1a;
+    --bg-elevated: #2a2a2a;
+    --bg-input: #0d0d0d;
+    --bg-pixel: #000;
+    
+    /* Text Colors */
+    --text-primary: #e0e0e0;
+    --text-secondary: #ccc;
+    --text-muted: #999;
+    
+    /* Border Colors */
+    --border-subtle: #333;
+    --border-normal: #444;
+    --border-strong: #666;
+    --border-accent: #fff;
+    
+    /* Accent Colors */
+    --accent-primary: #222621;
+    --accent-secondary: #265733;
+    --accent-success: #4CAF50;
+    --accent-warning: #FF9800;
+    --accent-error: #f44336;
+    
+    /* Button Colors */
+    --btn-primary-bg: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-secondary) 100%);
+    --btn-secondary-bg: var(--bg-tertiary);
+    --btn-hover-bg: var(--bg-elevated);
+}
+
+/* Dark theme alternative - uncomment to use */
+/*
+:root {
+    --bg-primary: #1a1a2e;
+    --bg-secondary: #16213e;
+    --bg-tertiary: #0f3460;
+    --bg-elevated: #533483;
+    --bg-input: #0a0a0a;
+    --bg-pixel: #000;
+    
+    --text-primary: #eee;
+    --text-secondary: #ccc;
+    --text-muted: #999;
+    
+    --border-subtle: #2a2a4a;
+    --border-normal: #4a4a6a;
+    --border-strong: #6a6a8a;
+    --border-accent: #fff;
+    
+    --accent-primary: #00d4aa;
+    --accent-secondary: #533483;
+    --accent-success: #4CAF50;
+    --accent-warning: #FF9800;
+    --accent-error: #f44336;
+    
+    --btn-primary-bg: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-secondary) 100%);
+    --btn-secondary-bg: var(--bg-tertiary);
+    --btn-hover-bg: var(--bg-elevated);
+}
+*/
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    overflow-x: auto;
+}
+.container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 10px;
+}
+.header {
+    background: var(--btn-primary-bg);
+    padding: 15px;
+    border-radius: 8px;
+    margin-bottom: 10px;
+}
+h1 {
+    font-size: 18px;
+    font-weight: 600;
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+}
+.main-layout {
+    display: grid;
+    grid-template-columns: 250px 1fr 250px;
+    gap: 15px;
+}
+.panel {
+    background: var(--bg-secondary);
+    border-radius: 8px;
+    padding: 15px;
+    border: 1px solid var(--border-subtle);
+}
+.grid-container {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 400px;
+}
+#pixelGrid {
+    display: grid;
+    gap: 3px;
+    padding: 10px;
+    background: var(--bg-input);
+    border-radius: 8px;
+    width: fit-content;
+    margin: 0 auto;
+}
+.pixel {
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    background: var(--bg-pixel);
+    position: relative;
+}
+.pixel:hover {
+    transform: scale(1.05);
+    border-color: var(--border-strong);
+}
+.pixel.active {
+    /* Glow is now dynamically set via JavaScript boxShadow */
+}
+.pixel.last-frame {
+    border: 2px solid var(--border-accent);
+}
+/* MIDI mapping overlay */
+.pixel .note-label {
+    display: none;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 9px;
+    font-weight: 700;
+    color: #fff;
+    text-shadow: 0 0 3px #000, 0 0 6px #000;
+    pointer-events: none;
+    z-index: 2;
+    line-height: 1;
+    white-space: nowrap;
+}
+.pixel .note-label.visible {
+    display: block;
+}
+/* Direction arrow overlay for first pixel */
+.mapping-legend {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--text-muted);
+    margin: 6px 0;
+    padding: 6px 8px;
+    background: var(--bg-tertiary);
+    border-radius: 4px;
+    border: 1px solid var(--border-subtle);
+}
+.mapping-legend .arrow {
+    font-size: 16px;
+    color: var(--text-primary);
+}
+.mapping-legend .range {
+    color: #6c6;
+    font-family: monospace;
+    font-weight: 600;
+}
+/* Fixture overlay */
+.pixel .fixture-label {
+    display: none;
+    position: absolute;
+    top: -2px;
+    left: -2px;
+    font-size: 7px;
+    font-weight: 700;
+    color: #fff;
+    background: rgba(0,0,0,0.75);
+    padding: 1px 3px;
+    border-radius: 2px;
+    pointer-events: none;
+    z-index: 3;
+    white-space: nowrap;
+    line-height: 1;
+}
+.pixel .fixture-label.visible { display: block; }
+.fixture-list {
+    max-height: 180px;
+    overflow-y: auto;
+    margin: 6px 0;
+    font-size: 11px;
+}
+.fixture-list-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px;
+    margin: 2px 0;
+    background: var(--bg-tertiary);
+    border-radius: 3px;
+    border-left: 3px solid #666;
+}
+.fixture-list-item .fi-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    flex-shrink: 0;
+}
+.fixture-list-item .fi-info {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.fixture-list-item button {
+    padding: 2px 6px;
+    font-size: 10px;
+    min-width: 0;
+}
+.fixture-type-list {
+    max-height: 80px;
+    overflow-y: auto;
+    margin: 4px 0;
+    font-size: 11px;
+}
+.fixture-type-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 3px 6px;
+    margin: 2px 0;
+    background: var(--bg-tertiary);
+    border-radius: 3px;
+}
+.fixture-warn {
+    color: var(--accent-warning);
+    font-size: 10px;
+    margin-left: 4px;
+}
+.controls {
+    margin: 10px 0;
+}
+.btn-group {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    margin: 10px 0;
+}
+button {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-normal);
+    padding: 8px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: all 0.2s;
+}
+button:hover {
+    background: var(--bg-elevated);
+    border-color: var(--border-strong);
+}
+button:active {
+    transform: scale(0.98);
+}
+button.primary {
+    background: linear-gradient(135deg, #03161a, #3f532b);
+    border: none;
+    font-weight: 500;
+}
+button.primary:hover {
+    opacity: 0.9;
+}
+input[type="text"], input[type="number"], select {
+    background: #2a2a2a;
+    border: 1px solid #444;
+    color: var(--text-primary);
+    padding: 6px 10px;
+    border-radius: 4px;
+    width: 100%;
+    margin: 5px 0;
+}
+input[type="range"] {
+    width: 100%;
+    margin: 5px 0;
+}
+.slider-group {
+    margin: 15px 0;
+}
+.slider-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-bottom: 3px;
+}
+.color-preview {
+    width: 100%;
+    height: 40px;
+    border-radius: 4px;
+    border: 1px solid #444;
+    margin: 10px 0;
+}
+#frameDisplay {
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    border-radius: 4px;
+    padding: 10px;
+    height: 150px;
+    overflow-y: auto;
+    font-family: monospace;
+    font-size: 11px;
+    white-space: pre-wrap;
+}
+.section-title {
+    font-size: 14px;
+    font-weight: 600;
+    margin: 15px 0 10px 0;
+    padding-bottom: 5px;
+    border-bottom: 1px solid #333;
+}
+.grid-config {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+.import-section {
+    margin: 15px 0;
+    padding: 15px;
+    border: 2px dashed #444;
+    border-radius: 8px;
+    text-align: center;
+}
+.import-section:hover {
+    border-color: var(--border-strong);
+    background: #1f1f1f;
+}
+#fileInput {
+    display: none;
+}
+.status {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: #2a2a2a;
+    padding: 10px 15px;
+    border-radius: 4px;
+    border: 1px solid #444;
+    display: none;
+}
+.status.show {
+    display: block;
+}
+.btn-group button {
+    margin: 2px;
+}
+.btn-group button:hover {
+    background: var(--bg-elevated);
+    border-color: var(--border-strong);
+}
+#colorPalette {
+    max-height: 100px;
+    overflow-y: auto;
+    margin: 5px 0;
+}
+.pixel {
+    user-select: none;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+}
+.config-section {
+    margin-bottom: 15px;
+    padding: 10px;
+    background: #222;
+    border-radius: 4px;
+}
+.config-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin: 5px 0;
+}
+.config-row label {
+    min-width: 80px;
+    font-size: 12px;
+}
+.config-row input, .config-row select {
+    flex: 1;
+    min-width: 60px;
+}
+@media (max-width: 1024px) {
+    .main-layout {
+        grid-template-columns: 1fr;
+    }
+    .panel { margin-bottom: 10px; }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1>PIXMID - Pixel→MIDI Animation Studio</h1>
+    </div>
+    
+    <div class="main-layout">
+        <!-- Left Panel: Controls -->
+        <div class="panel">
+            <div class="section-title">Grid Configuration</div>
+            <div class="grid-config">
+                <div>
+                    <label>Width: <input type="number" id="gridWidth" value="12" min="1" max="32"></label>
+                </div>
+                <div>
+                    <label>Height: <input type="number" id="gridHeight" value="10" min="1" max="32"></label>
+                </div>
+            </div>
+            <button onclick="updateGridSize()" class="primary">Update Grid</button>
+            
+            <div class="section-title">Pixel Appearance</div>
+            <div class="grid-config">
+                <div>
+                    <label>Width Scale: <input type="number" id="pixelWidthScale" value="1.8" min="0.1" max="5.0" step="0.1"></label>
+                </div>
+                <div>
+                    <label>Height Scale: <input type="number" id="pixelHeightScale" value="1.0" min="0.1" max="5.0" step="0.1"></label>
+                </div>
+            </div>
+            <button onclick="updatePixelScaling()" class="primary">Update Pixels</button>
+            
+            <div class="section-title">Visual Groups</div>
+            <div class="grid-config">
+                <div>
+                    <label>Group W: <input type="number" id="visualGroupWidth" value="1" min="1" max="8"></label>
+                </div>
+                <div>
+                    <label>Group H: <input type="number" id="visualGroupHeight" value="1" min="1" max="8"></label>
+                </div>
+            </div>
+            <div>
+                <label>Spacing: <input type="number" id="visualGroupSpacing" value="2" min="0" max="10"></label>
+            </div>
+            <button onclick="updateVisualGroups()" class="primary">Update Groups</button>
+            
+            <div class="section-title">Transform</div>
+            <div class="btn-group">
+                <button onclick="clearGrid()">Clear</button>
+                <button onclick="rotate(true)">↻</button>
+                <button onclick="rotate(false)">↺</button>
+                <button onclick="shift('left')">←</button>
+                <button onclick="shift('right')">→</button>
+                <button onclick="shift('up')">↑</button>
+                <button onclick="shift('down')">↓</button>
+            </div>
+            
+            <div class="section-title">Effects</div>
+            <div class="btn-group">
+                <button onclick="applyGridEffect('invert')">Invert</button>
+                <button onclick="applyGridEffect('fade')">Fade</button>
+                <button onclick="applyGridEffect('brighten')">Brighten</button>
+                <button onclick="applyGridEffect('blur')">Blur</button>
+                <button onclick="applyGridEffect('noise')">Noise</button>
+                <button onclick="applyGridEffect('mirror_h')">Mirror H</button>
+                <button onclick="applyGridEffect('mirror_v')">Mirror V</button>
+                <button onclick="applyGridEffect('randomize')">Randomize</button>
+                <button onclick="testPixelColors()">Test Colors</button>
+            </div>
+            
+            <div class="section-title">Drawing Mode</div>
+            <div class="btn-group">
+                <button id="pencilMode" onclick="setDrawMode('pencil')" class="primary">Pencil</button>
+                <button id="paintMode" onclick="setDrawMode('paint')">Paint</button>
+                <button id="eraseMode" onclick="setDrawMode('erase')">Erase</button>
+            </div>
+            
+            <div class="section-title">Transform Mode</div>
+            <div class="btn-group">
+                <button id="donutMode" onclick="setTransformMode('donut')" class="primary">Donut Universe</button>
+                <button id="expandMode" onclick="setTransformMode('expand')">Expanded Grid</button>
+            </div>
+            
+            <div class="section-title">Color Brush (HSL)</div>
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>Hue</span>
+                    <span id="hueVal">0</span>
+                </div>
+                <input type="range" id="hueSlider" min="0" max="127" value="0">
+            </div>
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>Saturation</span>
+                    <span id="satVal">127</span>
+                </div>
+                <input type="range" id="satSlider" min="0" max="127" value="127">
+            </div>
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>Lightness</span>
+                    <span id="lightVal">64</span>
+                </div>
+                <input type="range" id="lightSlider" min="0" max="127" value="64">
+            </div>
+            <div id="colorPreview" class="color-preview"></div>
+            
+            <div class="section-title">Color Palette</div>
+            <div id="colorPalette" class="btn-group" style="flex-wrap: wrap;"></div>
+            <div class="btn-group">
+                <button onclick="saveCurrentColor()">Save Color</button>
+                <button onclick="clearPalette()">Clear Palette</button>
+            </div>
+            
+            <div class="section-title">MIDI Mapping</div>
+            <div>
+                <label>Start Note: <input type="number" id="startNote" value="1" min="1" max="127"></label>
+            </div>
+            <div>
+                <label>Start Corner: 
+                    <select id="startCorner">
+                        <option value="top-right" selected>Top Right</option>
+                        <option value="top-left">Top Left</option>
+                        <option value="bottom-right">Bottom Right</option>
+                        <option value="bottom-left">Bottom Left</option>
+                    </select>
+                </label>
+            </div>
+            <div>
+                <label>Pattern: 
+                    <select id="mappingDirection">
+                        <option value="snake-left" selected>Snake Left</option>
+                        <option value="snake-right">Snake Right</option>
+                        <option value="snake-up">Snake Up</option>
+                        <option value="snake-down">Snake Down</option>
+                        <option value="left-right">Left to Right</option>
+                        <option value="right-left">Right to Left</option>
+                        <option value="top-bottom">Top to Bottom</option>
+                        <option value="bottom-top">Bottom to Top</option>
+                    </select>
+                </label>
+            </div>
+            <button onclick="updateMidiMapping()" class="primary">Update Mapping</button>
+            <button id="toggleOverlayBtn" onclick="toggleMappingOverlay()">Show Note Map</button>
+            <div id="mappingLegend" class="mapping-legend" style="display:none;">
+                <span class="arrow" id="legendArrow">→</span>
+                <span id="legendInfo">snake-left from top-right</span>
+                <span>|</span>
+                <span>Notes <span class="range" id="legendRange">1–120</span></span>
+            </div>
+            
+            <div class="section-title">Color Groups</div>
+            <div class="grid-config">
+                <div>
+                    <label>CC Group W: <input type="number" id="colorGroupWidth" value="2" min="1" max="8"></label>
+                </div>
+                <div>
+                    <label>CC Group H: <input type="number" id="colorGroupHeight" value="2" min="1" max="8"></label>
+                </div>
+            </div>
+            <button onclick="updateColorGroups()" class="primary">Update CC Groups</button>
+            
+            <div class="section-title">Import</div>
+            <div class="import-section">
+                <input type="file" id="fileInput" accept="image/*">
+                <button onclick="document.getElementById('fileInput').click()">Import Image</button>
+                <canvas id="importCanvas" style="display:none"></canvas>
+            </div>
+        </div>
+        
+        <!-- Center: Grid -->
+        <div class="panel">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <div class="btn-group" style="margin:0;">
+                    <button onclick="undo()" title="Undo (Ctrl+Z)">↩ Undo</button>
+                    <button onclick="redo()" title="Redo (Ctrl+Y)">↪ Redo</button>
+                </div>
+                <div id="undoInfo" style="font-size:11px; color:var(--text-muted);"></div>
+            </div>
+            <div class="grid-container">
+                <div id="pixelGrid"></div>
+            </div>
+
+            <div class="controls">
+                <div class="btn-group">
+                    <button onclick="captureFrame()" class="primary">Capture Frame</button>
+                    <button onclick="playAnimation()">▶ Play</button>
+                    <button onclick="stopAnimation()">⏹ Stop</button>
+                    <button onclick="resetAnimation()">⏮ Reset</button>
+                    <button onclick="clearFrames()">Clear Frames</button>
+                </div>
+                
+                <div style="display: flex; gap: 10px; margin-top: 10px;">
+                    <div style="flex: 1;">
+                        <label>BPM: <input type="number" id="bpm" value="120" min="60" max="200"></label>
+                    </div>
+                    <div style="flex: 1;">
+                        <label>Duration: 
+                            <select id="duration">
+                                <option value="4">Whole Note</option>
+                                <option value="2">Half Note</option>
+                                <option value="1">Quarter Note</option>
+                                <option value="0.5" selected>Eighth Note</option>
+                                <option value="0.25">Sixteenth Note</option>
+                                <option value="0.125">32nd Note</option>
+                            </select>
+                        </label>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="section-title">Frame Data</div>
+            <div id="frameDisplay"></div>
+        </div>
+        
+        <!-- Right Panel: Patterns & Export -->
+        <div class="panel">
+            <div class="section-title">Pattern Generator</div>
+            <select id="patternSelect">
+                <option>Side Sine (12)</option>
+                <option>Top-down Sine (10)</option>
+                <option>Dual Wave (16)</option>
+                <option>Starfield (12)</option>
+                <option>Checkerboard (8)</option>
+                <option>Expanding Circle (16)</option>
+                <option>Diagonal Line (12)</option>
+                <option>Rain (12)</option>
+                <option>Weave (16)</option>
+                <option>Spiral (12)</option>
+                <option>Bouncer Line (16)</option>
+                <option>Columns Pulse (12)</option>
+                <option>Snake Crawl (24)</option>
+                <option>Ripple (16)</option>
+                <option>Wipe Quad (12)</option>
+            </select>
+            <button onclick="generatePattern()" class="primary">Generate Pattern</button>
+            
+            <div class="section-title">Frame Effects</div>
+            <div class="btn-group">
+                <button onclick="applyFrameEffect('invert')">Invert Frame</button>
+                <button onclick="applyFrameEffect('fade')">Fade Frame</button>
+                <button onclick="applyFrameEffect('noise')">Add Noise</button>
+                <button onclick="applyFrameEffect('randomize')">Randomize</button>
+            </div>
+            
+            <div class="section-title">Frame Navigation</div>
+            <div class="btn-group">
+                <button onclick="prevFrame()">← Prev</button>
+                <button onclick="nextFrame()">Next →</button>
+                <button onclick="gotoLastFrame()">Last</button>
+            </div>
+            <div>
+                Frame: <span id="frameNum">0/0</span>
+            </div>
+            
+            <div class="section-title">Export</div>
+            <button onclick="exportMIDI()" class="primary">Export MIDI</button>
+            <button onclick="exportJSON()">Export JSON</button>
+            <button onclick="importJSON()">Import JSON</button>
+
+            <div class="section-title">MIDI Split</div>
+            <label>Mode:
+                <select id="splitMode">
+                    <option value="default" selected>Default (84px/file)</option>
+                    <option value="custom">Custom linear split</option>
+                    <option value="multi-fixture">Multi-Fixture</option>
+                </select>
+            </label>
+            <div id="customSplitFields" class="grid-config" style="display:none; margin-top:6px;">
+                <div>
+                    <label>Fixture W:
+                        <input type="number" id="splitW" value="6" min="1" max="512">
+                    </label>
+                </div>
+                <div>
+                    <label>Fixture H:
+                        <input type="number" id="splitH" value="6" min="1" max="512">
+                    </label>
+                </div>
+            </div>
+
+            <!-- Multi-Fixture UI -->
+            <div id="multiFixtureSection" style="display:none;">
+                <div class="section-title">Fixture Types</div>
+                <div class="grid-config" style="grid-template-columns: 1fr 40px 40px auto;">
+                    <input type="text" id="fixTypeName" placeholder="Name" style="font-size:11px;">
+                    <input type="number" id="fixTypeW" value="4" min="1" max="64" title="Width" style="font-size:11px;">
+                    <input type="number" id="fixTypeH" value="2" min="1" max="64" title="Height" style="font-size:11px;">
+                    <button onclick="addFixtureType()" style="font-size:11px;">+Add</button>
+                </div>
+                <div id="fixtureTypeList" class="fixture-type-list"></div>
+
+                <div class="section-title">Fixture Instances</div>
+                <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
+                    <select id="fixInstType" style="flex:1; font-size:11px;"></select>
+                    <button onclick="autoPlaceFixtures()" style="font-size:11px;">Auto-Place</button>
+                    <button onclick="addFixtureInstanceUI()" style="font-size:11px;">+1</button>
+                </div>
+                <div id="fixtureMaxInfo" style="font-size:10px; color:var(--text-muted); margin:3px 0;"></div>
+                <div id="fixtureInstanceList" class="fixture-list"></div>
+                <div class="btn-group" style="margin-top:4px;">
+                    <button id="toggleFixtureOverlayBtn" onclick="toggleFixtureOverlay()" style="font-size:11px;">Show Fixtures</button>
+                    <button onclick="clearAllFixtureInstances()" style="font-size:11px;">Clear All</button>
+                </div>
+            </div>
+
+            <div class="section-title">CC Mapping</div>
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                <input type="checkbox" id="exportVelocityToCC" style="width: auto; cursor: pointer;">
+                <span>Export velocity as CC</span>
+            </label>
+            <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px; line-height: 1.3;">
+                When enabled, adds velocity data as CC on MIDI channel 2 (hue uses channel 1)
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="status" class="status"></div>
+
+<script>
+// Global state
+let W = 12, H = 10;
+let pixels = [];
+let frames = [];
+let currentFrame = 0;
+let animTimer = null;
+let brush = { h: 0, s: 127, l: 64 };
+let noteMap = new Map();
+let rcToNote = new Map();
+
+// Enhanced features state
+let drawMode = 'pencil'; // 'pencil', 'paint', 'erase'
+let transformMode = 'donut'; // 'donut', 'expand'
+let isDrawing = false;
+let colorPalette = [];
+let expandedGrid = null;
+let expandedW = 0, expandedH = 0;
+let mappingOverlayVisible = false;
+
+// Undo/Redo state
+let undoStack = [];
+let redoStack = [];
+const MAX_UNDO = 50;
+
+// Configuration system
+let config = {
+    // MIDI Note Mapping
+    startNote: 1,
+    startCorner: 'top-right', // 'top-left', 'top-right', 'bottom-left', 'bottom-right'
+    mappingDirection: 'snake-left',
+    
+    // Color Grouping 
+    colorGroupSize: { width: 2, height: 2 }, // 2x2 groups = 4 pixels per CC channel
+    colorGroupDirection: 'follow-midi', // 'follow-midi' or independent direction
+    
+    // Visual Grouping
+    visualGroupSize: { width: 1, height: 1 }, // 1x1 = no grouping
+    visualGroupSpacing: 0, // pixels between groups (set to 0 to debug)
+
+    // Pixel Appearance
+    pixelAspect: { width: 1.8, height: 1.0 }, // scaling factors
+    pixelSize: 32, // base size in pixels
+   
+    split: {
+        mode: 'default',
+        defaultPixelsPerFile: 84,
+        custom: { w: 6, h: 6 }
+    },
+
+    // Multi-Fixture system
+    fixtures: {
+        enabled: false,
+        types: [],       // { id, name, width, height }
+        instances: [],   // { id, typeId, name, startCorner, x, y, colorIndex }
+        overlayVisible: false,
+        colors: [
+            '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7',
+            '#DDA0DD', '#98D8C8', '#F7DC6F', '#BB8FCE', '#85C1E9'
+        ],
+        nextColorIdx: 0,
+        nextId: 0
+    }
+};
+
+// Initialize
+function init() {
+    W = parseInt(document.getElementById('gridWidth').value) || 12;
+    H = parseInt(document.getElementById('gridHeight').value) || 10;
+
+    setupGrid();
+    setupColorControls();
+    setupFileImport();
+    setupDrawingMode();
+    setupKeyboardShortcuts();
+    setupConfigurationUI();
+    updateColorPreview();
+    loadColorPalette();
+    setupSplitUI();
+    updatePixelScaling();
+}
+
+// Grid setup with configurable mapping
+function setupGrid() {
+    const grid = document.getElementById('pixelGrid');
+    grid.innerHTML = '';
+
+    // Calculate visual grouping
+    const groupW = config.visualGroupSize.width;
+    const groupH = config.visualGroupSize.height;
+    const spacing = config.visualGroupSpacing;
+
+    // Set up CSS Grid with groups and spacing (only if spacing > 0 and grouping > 1)
+    if (spacing > 0 && (groupW > 1 || groupH > 1)) {
+        const colTemplate = [];
+        for (let c = 0; c < W; c++) {
+            if (c > 0 && c % groupW === 0) {
+                colTemplate.push(`${spacing}px`);
+            }
+            colTemplate.push('1fr');
+        }
+        grid.style.gridTemplateColumns = colTemplate.join(' ');
+
+        const rowTemplate = [];
+        for (let r = 0; r < H; r++) {
+            if (r > 0 && r % groupH === 0) {
+                rowTemplate.push(`${spacing}px`);
+            }
+            rowTemplate.push('1fr');
+        }
+        grid.style.gridTemplateRows = rowTemplate.join(' ');
+    } else {
+        // Simple grid without spacing
+        grid.style.gridTemplateColumns = `repeat(${W}, 1fr)`;
+        grid.style.gridTemplateRows = `repeat(${H}, 1fr)`;
+    }
+    
+    pixels = [];
+    noteMap.clear();
+    rcToNote.clear();
+    
+    // Create pixels with visual grouping
+    for (let r = 0; r < H; r++) {
+        const row = [];
+        for (let c = 0; c < W; c++) {
+            const pixel = createPixel(r, c);
+            
+            // Calculate grid position with spacing (only if spacing is used)
+            if (spacing > 0 && (groupW > 1 || groupH > 1)) {
+                const gridCol = c + Math.floor(c / groupW);
+                const gridRow = r + Math.floor(r / groupH);
+                pixel.element.style.gridColumn = gridCol + 1;
+                pixel.element.style.gridRow = gridRow + 1;
+            } else {
+                // Simple grid positioning
+                pixel.element.style.gridColumn = c + 1;
+                pixel.element.style.gridRow = r + 1;
+            }
+            
+            grid.appendChild(pixel.element);
+            row.push(pixel);
+        }
+        pixels.push(row);
+    }
+    
+    // Set up MIDI note mapping
+    setupMidiMapping();
+}
+
+// Pixel creation
+function createPixel(r, c) {
+    const div = document.createElement('div');
+    div.className = 'pixel';
+    div.dataset.row = r;
+    div.dataset.col = c;
+
+    // Note label overlay (for mapping visualization)
+    const label = document.createElement('span');
+    label.className = 'note-label';
+    div.appendChild(label);
+
+    const pixel = {
+        element: div,
+        noteLabel: label,
+        row: r,
+        col: c,
+        velocity: 0,
+        h: 0,
+        s: 127,
+        l: 64,
+        lastFrame: false
+    };
+
+    // Mouse event handlers for all drawing modes
+    div.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        saveUndoState();
+        isDrawing = true;
+        handlePixelInteraction(pixel, e);
+    });
+
+    div.addEventListener('mouseenter', (e) => {
+        if (isDrawing) {
+            handlePixelInteraction(pixel, e);
+        }
+    });
+
+    div.addEventListener('mouseup', () => {
+        isDrawing = false;
+    });
+
+    // Touch event handlers for mobile/tablet
+    div.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        saveUndoState();
+        isDrawing = true;
+        handlePixelInteraction(pixel, e);
+    }, { passive: false });
+
+    div.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        const touch = e.touches[0];
+        const target = document.elementFromPoint(touch.clientX, touch.clientY);
+        if (target && target.classList.contains('pixel')) {
+            const tr = parseInt(target.dataset.row);
+            const tc = parseInt(target.dataset.col);
+            if (!isNaN(tr) && !isNaN(tc) && pixels[tr] && pixels[tr][tc]) {
+                handlePixelInteraction(pixels[tr][tc], e);
+            }
+        }
+    }, { passive: false });
+
+    div.addEventListener('touchend', () => {
+        isDrawing = false;
+    });
+
+    // Initialize pixel appearance
+    updatePixelAppearance(pixel);
+
+    return pixel;
+}
+
+// Update pixel visual
+function updatePixelAppearance(pixel) {
+    const el = pixel.element;
+
+    if (pixel.velocity === 0) {
+        el.style.backgroundColor = '#000';
+        el.style.boxShadow = 'inset 0 0 3px rgba(0,0,0,0.8)';
+        el.classList.remove('active');
+
+        if (pixel.lastFrame) {
+            el.style.borderColor = '#000';
+            el.style.borderWidth = '1px';
+            el.classList.add('last-frame');
+        } else {
+            el.style.borderColor = 'transparent';
+            el.style.borderWidth = '1px';
+            el.classList.remove('last-frame');
+        }
+    } else {
+        // Active pixel: colored with glow
+        const color = hslToRgb(pixel.h / 127, pixel.s / 127, pixel.l / 127);
+        const alpha = pixel.velocity / 127;
+        const bgColor = `rgba(${color.r}, ${color.g}, ${color.b}, ${alpha})`;
+
+        // Calculate glow effect based on brightness (velocity)
+        const glowSize = (pixel.velocity / 127) * 40; // Increased from 28 to 40
+        const glowOpacity = (pixel.velocity / 127) * 1.0; // Increased from 0.8 to 1.0
+        const alphaHex = Math.floor(glowOpacity * 255).toString(16).padStart(2, '0');
+        const glowColor = `rgb(${color.r}, ${color.g}, ${color.b})`;
+
+        // Apply glow: inner shadow + outer glow
+        const boxShadow = `inset 0 0 6px ${glowColor}, 0 0 ${glowSize}px ${glowSize/2}px ${glowColor}${alphaHex}`;
+
+        el.style.backgroundColor = bgColor;
+        el.style.boxShadow = boxShadow;
+        el.classList.add('active');
+
+        // Border logic for active pixels
+        if (pixel.lastFrame) {
+            // Used in previous frame: darker and more saturated border
+            // Decrease lightness by 40%, increase saturation by 40%
+            const borderH = pixel.h / 127; // 0-1
+            const borderS = Math.min(1.0, (pixel.s / 127) * 1.4); // Increase saturation by 40%
+            const borderL = Math.max(0, (pixel.l / 127) * 0.6); // Decrease brightness by 40%
+
+            const borderColor = hslToRgb(borderH, borderS, borderL);
+            el.style.borderColor = `rgb(${borderColor.r}, ${borderColor.g}, ${borderColor.b})`;
+            el.style.borderWidth = '2px';
+            el.classList.add('last-frame');
+        } else {
+            // New pixel: slightly less saturated and brighter border
+            const borderH = pixel.h / 127; // 0-1
+            const borderS = Math.max(0, (pixel.s / 127) * 0.85); // Slightly less saturated (15% reduction)
+            const borderL = Math.min(1.0, (pixel.l / 127) * 1.15); // Slightly brighter (15% increase)
+
+            const borderColor = hslToRgb(borderH, borderS, borderL);
+            el.style.borderColor = `rgb(${borderColor.r}, ${borderColor.g}, ${borderColor.b})`;
+            el.style.borderWidth = '2px';
+            el.classList.remove('last-frame');
+        }
+    }
+}
+
+// Color controls
+function setupColorControls() {
+    const hue = document.getElementById('hueSlider');
+    const sat = document.getElementById('satSlider');
+    const light = document.getElementById('lightSlider');
+    
+    hue.addEventListener('input', (e) => {
+        brush.h = parseInt(e.target.value);
+        document.getElementById('hueVal').textContent = brush.h;
+        updateColorPreview();
+    });
+    
+    sat.addEventListener('input', (e) => {
+        brush.s = parseInt(e.target.value);
+        document.getElementById('satVal').textContent = brush.s;
+        updateColorPreview();
+    });
+    
+    light.addEventListener('input', (e) => {
+        brush.l = parseInt(e.target.value);
+        document.getElementById('lightVal').textContent = brush.l;
+        updateColorPreview();
+    });
+}
+
+function updateColorPreview() {
+    const preview = document.getElementById('colorPreview');
+    const color = hslToRgb(brush.h / 127, brush.s / 127, brush.l / 127);
+    preview.style.backgroundColor = `rgb(${color.r}, ${color.g}, ${color.b})`;
+}
+
+function setupSplitUI() {
+    const modeSel = document.getElementById('splitMode');
+    const customBox = document.getElementById('customSplitFields');
+    const fixtureBox = document.getElementById('multiFixtureSection');
+
+    modeSel.addEventListener('change', () => {
+        const mode = modeSel.value;
+        customBox.style.display = mode === 'custom' ? 'grid' : 'none';
+        fixtureBox.style.display = mode === 'multi-fixture' ? 'block' : 'none';
+        config.fixtures.enabled = (mode === 'multi-fixture');
+    });
+
+    setupFixtureUI();
+}
+
+// HSL to RGB conversion
+function hslToRgb(h, s, l) {
+    let r, g, b;
+    
+    if (s === 0) {
+        r = g = b = l;
+    } else {
+        const hue2rgb = (p, q, t) => {
+            if (t < 0) t += 1;
+            if (t > 1) t -= 1;
+            if (t < 1/6) return p + (q - p) * 6 * t;
+            if (t < 1/2) return q;
+            if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+            return p;
+        };
+        
+        const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+        const p = 2 * l - q;
+        r = hue2rgb(p, q, h + 1/3);
+        g = hue2rgb(p, q, h);
+        b = hue2rgb(p, q, h - 1/3);
+    }
+    
+    return {
+        r: Math.round(r * 255),
+        g: Math.round(g * 255),
+        b: Math.round(b * 255)
+    };
+}
+
+// Grid operations
+function clearGrid() {
+    saveUndoState();
+    pixels.flat().forEach(p => {
+        p.velocity = 0;
+        p.lastFrame = false;
+        updatePixelAppearance(p);
+    });
+}
+
+function updateGridSize() {
+    W = parseInt(document.getElementById('gridWidth').value);
+    H = parseInt(document.getElementById('gridHeight').value);
+    setupGrid();
+    updatePixelScaling();
+    showStatus(`Grid updated to ${W}×${H}`);
+}
+
+// New configuration functions
+function updatePixelScaling() {
+    config.pixelAspect.width = parseFloat(document.getElementById('pixelWidthScale').value);
+    config.pixelAspect.height = parseFloat(document.getElementById('pixelHeightScale').value);
+    
+    const baseSize = config.pixelSize;
+    const newWidth = Math.round(baseSize * config.pixelAspect.width);
+    const newHeight = Math.round(baseSize * config.pixelAspect.height);
+    
+    pixels.flat().forEach(pixel => {
+        pixel.element.style.width = `${newWidth}px`;
+        pixel.element.style.height = `${newHeight}px`;
+    });
+    
+    showStatus(`Pixels scaled to ${config.pixelAspect.width}×${config.pixelAspect.height}`);
+}
+
+function updateVisualGroups() {
+    config.visualGroupSize.width = parseInt(document.getElementById('visualGroupWidth').value);
+    config.visualGroupSize.height = parseInt(document.getElementById('visualGroupHeight').value);
+    config.visualGroupSpacing = parseInt(document.getElementById('visualGroupSpacing').value);
+    
+    setupGrid(); // Rebuild grid with new grouping
+    showStatus(`Visual groups: ${config.visualGroupSize.width}×${config.visualGroupSize.height}, spacing: ${config.visualGroupSpacing}`);
+}
+
+function updateMidiMapping() {
+    config.startNote = parseInt(document.getElementById('startNote').value);
+    config.startCorner = document.getElementById('startCorner').value;
+    config.mappingDirection = document.getElementById('mappingDirection').value;
+    
+    setupMidiMapping();
+    showStatus(`MIDI mapping updated: ${config.startCorner}, ${config.mappingDirection}`);
+}
+
+function updateColorGroups() {
+    config.colorGroupSize.width = parseInt(document.getElementById('colorGroupWidth').value);
+    config.colorGroupSize.height = parseInt(document.getElementById('colorGroupHeight').value);
+    
+    showStatus(`Color groups: ${config.colorGroupSize.width}×${config.colorGroupSize.height}`);
+}
+
+// Enhanced MIDI mapping system
+function setupMidiMapping() {
+    noteMap.clear();
+    rcToNote.clear();
+
+    const positions = getMidiMappingPositions();
+
+    positions.forEach((pos, index) => {
+        const note = config.startNote + index;
+        const pixel = pixels[pos.r] && pixels[pos.r][pos.c];
+
+        if (pixel) {
+            noteMap.set(note, pixel);
+            rcToNote.set(`${pos.r},${pos.c}`, note);
+        }
+    });
+
+    // Refresh overlay if visible
+    updateMappingOverlay();
+}
+
+function getMidiMappingPositions() {
+    const positions = [];
+    const dir = config.mappingDirection;
+    const corner = config.startCorner;
+
+    // Determine axis flip based on startCorner
+    const flipRow = corner.startsWith('bottom');
+    const flipCol = corner.endsWith('left');
+
+    // Helper: apply corner flipping to a position
+    function applyCorner(r, c) {
+        return {
+            r: flipRow ? (H - 1 - r) : r,
+            c: flipCol ? (W - 1 - c) : c
+        };
+    }
+
+    switch (dir) {
+        case 'left-right':
+            for (let r = 0; r < H; r++)
+                for (let c = 0; c < W; c++)
+                    positions.push(applyCorner(r, c));
+            break;
+
+        case 'right-left':
+            for (let r = 0; r < H; r++)
+                for (let c = W - 1; c >= 0; c--)
+                    positions.push(applyCorner(r, c));
+            break;
+
+        case 'top-bottom':
+            for (let c = 0; c < W; c++)
+                for (let r = 0; r < H; r++)
+                    positions.push(applyCorner(r, c));
+            break;
+
+        case 'bottom-top':
+            for (let c = 0; c < W; c++)
+                for (let r = H - 1; r >= 0; r--)
+                    positions.push(applyCorner(r, c));
+            break;
+
+        case 'snake-right':
+            for (let r = 0; r < H; r++) {
+                const leftToRight = (r % 2 === 0);
+                for (let c = 0; c < W; c++) {
+                    const col = leftToRight ? c : (W - 1 - c);
+                    positions.push(applyCorner(r, col));
+                }
+            }
+            break;
+
+        case 'snake-up':
+            for (let c = 0; c < W; c++) {
+                const topToBottom = (c % 2 === 0);
+                for (let r = 0; r < H; r++) {
+                    const row = topToBottom ? (H - 1 - r) : r;
+                    positions.push(applyCorner(row, c));
+                }
+            }
+            break;
+
+        case 'snake-down':
+            for (let c = 0; c < W; c++) {
+                const topToBottom = (c % 2 === 0);
+                for (let r = 0; r < H; r++) {
+                    const row = topToBottom ? r : (H - 1 - r);
+                    positions.push(applyCorner(row, c));
+                }
+            }
+            break;
+
+        case 'snake-left':
+        default:
+            for (let r = 0; r < H; r++) {
+                const rightToLeft = (r % 2 === 0);
+                for (let c = 0; c < W; c++) {
+                    const col = rightToLeft ? (W - 1 - c) : c;
+                    positions.push(applyCorner(r, col));
+                }
+            }
+            break;
+    }
+
+    return positions;
+}
+
+// Transforms
+function rotate(clockwise) {
+    saveUndoState();
+    // Create a copy of current pixel data
+    const originalPixels = pixels.map(row => row.map(p => ({...p})));
+    
+    // Rotate pixel contents within the same grid size (donut universe wrapping)
+    for (let r = 0; r < H; r++) {
+        for (let c = 0; c < W; c++) {
+            let newR, newC;
+            
+            if (clockwise) {
+                // 90-degree clockwise rotation
+                newR = c;
+                newC = H - 1 - r;
+            } else {
+                // 90-degree counter-clockwise rotation  
+                newR = W - 1 - c;
+                newC = r;
+            }
+            
+            // Wrap coordinates (donut universe)
+            newR = ((newR % H) + H) % H;
+            newC = ((newC % W) + W) % W;
+            
+            // Copy original pixel data to new rotated position
+            const src = originalPixels[r][c];
+            const dst = pixels[newR][newC];
+            dst.velocity = src.velocity;
+            dst.h = src.h;
+            dst.s = src.s;
+            dst.l = src.l;
+            updatePixelAppearance(dst);
+        }
+    }
+}
+
+function shift(direction) {
+    saveUndoState();
+    const copy = pixels.map(row => row.map(p => ({...p})));
+    
+    for (let r = 0; r < H; r++) {
+        for (let c = 0; c < W; c++) {
+            let srcR = r, srcC = c;
+            
+            switch(direction) {
+                case 'left': srcC = (c + 1) % W; break;
+                case 'right': srcC = (c - 1 + W) % W; break;
+                case 'up': srcR = (r + 1) % H; break;
+                case 'down': srcR = (r - 1 + H) % H; break;
+            }
+            
+            const src = copy[srcR][srcC];
+            const dst = pixels[r][c];
+            dst.velocity = src.velocity;
+            dst.h = src.h;
+            dst.s = src.s;
+            dst.l = src.l;
+            updatePixelAppearance(dst);
+        }
+    }
+}
+
+// Frame management
+function captureFrame() {
+    // Clear last frame markers
+    pixels.flat().forEach(p => {
+        p.lastFrame = false;
+        updatePixelAppearance(p);
+    });
+
+    const notes = [];
+    const duration = parseFloat(document.getElementById('duration').value);
+
+    // Capture active pixels
+    noteMap.forEach((pixel, note) => {
+        if (pixel.velocity > 0) {
+            pixel.lastFrame = true;
+            notes.push({ note, velocity: pixel.velocity, h: pixel.h, s: pixel.s, l: pixel.l });
+            updatePixelAppearance(pixel);
+        }
+    });
+
+    frames.push({ notes, duration });
+    updateFrameDisplay();
+    showStatus(`Frame captured: ${notes.length} notes`);
+}
+
+function clearFrames() {
+    frames = [];
+    currentFrame = 0;
+    updateFrameDisplay();
+    stopAnimation();
+}
+
+function updateFrameDisplay() {
+    const display = document.getElementById('frameDisplay');
+    const frameNum = document.getElementById('frameNum');
+    
+    display.textContent = frames.map((f, i) => {
+        const durationName = getDurationName(f.duration);
+        return `Frame ${i+1}: ${f.notes.length} notes, ${durationName}`;
+    }).join('\n');
+    
+    frameNum.textContent = `${currentFrame}/${frames.length}`;
+}
+
+function getPixelsPerFile() {
+  const mode = document.getElementById('splitMode').value;
+  if (mode === 'custom') {
+    const w = Math.max(1, parseInt(document.getElementById('splitW').value || '1', 10));
+    const h = Math.max(1, parseInt(document.getElementById('splitH').value || '1', 10));
+    config.split.mode = 'custom';
+    config.split.custom.w = w;
+    config.split.custom.h = h;
+    return w * h;
+  }
+  config.split.mode = 'default';
+  // Use DMX universe-safe splitting: 84 pixels = 252 DMX channels (3 RGB channels per pixel)
+  // This stays safely under the 170 RGB pixel limit per DMX universe
+  return 84;
+}
+
+
+// Animation
+function playAnimation() {
+    if (frames.length === 0) return;
+    currentFrame = 0;
+    displayFrame(currentFrame);
+    
+    const bpm = parseInt(document.getElementById('bpm').value);
+    const quarterNoteMs = 60000 / bpm; // milliseconds per quarter note
+    
+    const play = () => {
+        currentFrame = (currentFrame + 1) % frames.length;
+        displayFrame(currentFrame);
+        const durationMs = frames[currentFrame].duration * quarterNoteMs;
+        animTimer = setTimeout(play, durationMs);
+    };
+    
+    const durationMs = frames[currentFrame].duration * quarterNoteMs;
+    animTimer = setTimeout(play, durationMs);
+}
+
+// Helper function to get duration name for display
+function getDurationName(duration) {
+    const durationNames = {
+        4: 'Whole Note',
+        2: 'Half Note', 
+        1: 'Quarter Note',
+        0.5: 'Eighth Note',
+        0.25: 'Sixteenth Note',
+        0.125: '32nd Note'
+    };
+    return durationNames[duration] || `${duration} beats`;
+}
+
+function stopAnimation() {
+    if (animTimer) {
+        clearTimeout(animTimer);
+        animTimer = null;
+    }
+}
+
+function resetAnimation() {
+    stopAnimation();
+    currentFrame = 0;
+    if (frames.length > 0) {
+        displayFrame(0);
+    }
+}
+
+function displayFrame(idx) {
+    if (idx < 0 || idx >= frames.length) return;
+    
+    clearGrid();
+    const frame = frames[idx];
+    
+    frame.notes.forEach(({note, velocity, h, s, l}) => {
+        const pixel = noteMap.get(note);
+        if (pixel) {
+            pixel.velocity = velocity;
+            pixel.h = h;
+            pixel.s = s;
+            pixel.l = l;
+            pixel.lastFrame = true;
+            updatePixelAppearance(pixel);
+        }
+    });
+    
+    document.getElementById('frameNum').textContent = `${idx + 1}/${frames.length}`;
+}
+
+// Frame navigation
+function prevFrame() {
+    if (frames.length === 0) return;
+    currentFrame = Math.max(0, currentFrame - 1);
+    displayFrame(currentFrame);
+}
+
+function nextFrame() {
+    if (frames.length === 0) return;
+    currentFrame = Math.min(frames.length - 1, currentFrame + 1);
+    displayFrame(currentFrame);
+}
+
+function gotoLastFrame() {
+    if (frames.length === 0) return;
+    currentFrame = frames.length - 1;
+    displayFrame(currentFrame);
+}
+
+// Pattern generators
+function generatePattern() {
+    const pattern = document.getElementById('patternSelect').value;
+    clearFrames();
+    
+    const generators = {
+        'Side Sine (12)': genSideSine,
+        'Top-down Sine (10)': genTopDownSine,
+        'Dual Wave (16)': genDualWave,
+        'Starfield (12)': genStarfield,
+        'Checkerboard (8)': genCheckerboard,
+        'Expanding Circle (16)': genExpandingCircle,
+        'Diagonal Line (12)': genDiagonalLine,
+        'Rain (12)': genRain,
+        'Weave (16)': genWeave,
+        'Spiral (12)': genSpiral,
+        'Bouncer Line (16)': genBouncerLine,
+        'Columns Pulse (12)': genColumnsPulse,
+        'Snake Crawl (24)': genSnakeCrawl,
+        'Ripple (16)': genRipple,
+        'Wipe Quad (12)': genWipeQuad
+    };
+    
+    const gen = generators[pattern];
+    if (gen) {
+        gen();
+        if (frames.length > 0) {
+            gotoLastFrame();
+        }
+    }
+}
+
+// Example pattern generator
+function genSideSine() {
+    const total = 12;
+    const duration = parseFloat(document.getElementById('duration').value);
+    
+    for (let f = 0; f < total; f++) {
+        const notes = [];
+        for (let c = 0; c < W; c++) {
+            const angle = 2 * Math.PI * (c / W + f / total);
+            const val = (Math.sin(angle) + 1) / 2;
+            const r = Math.floor((H - 1) * (1 - val) + 0.5);
+            
+            const key = `${r},${c}`;
+            const note = rcToNote.get(key);
+            if (note) {
+                notes.push({ note, velocity: 127, h: brush.h, s: brush.s, l: brush.l });
+            }
+        }
+        frames.push({ notes, duration });
+    }
+    updateFrameDisplay();
+}
+
+// Add more pattern generators...
+function genCheckerboard() {
+    const total = 8;
+    const duration = parseFloat(document.getElementById('duration').value);
+    
+    for (let f = 0; f < total; f++) {
+        const notes = [];
+        for (let r = 0; r < H; r++) {
+            for (let c = 0; c < W; c++) {
+                if ((r + c + f) % 2 === 0) {
+                    const key = `${r},${c}`;
+                    const note = rcToNote.get(key);
+                    if (note) {
+                        notes.push({ note, velocity: 127, h: brush.h, s: brush.s, l: brush.l });
+                    }
+                }
+            }
+        }
+        frames.push({ notes, duration });
+    }
+    updateFrameDisplay();
+}
+
+// Grid Effects (apply to current visible grid)
+function applyGridEffect(effect) {
+    saveUndoState();
+    switch(effect) {
+        case 'invert':
+            pixels.flat().forEach(p => {
+                p.velocity = p.velocity > 0 ? 0 : 127;
+                if (p.velocity > 0) {
+                    p.h = brush.h;
+                    p.s = brush.s;
+                    p.l = brush.l;
+                }
+                updatePixelAppearance(p);
+            });
+            break;
+            
+        case 'fade':
+            pixels.flat().forEach(p => {
+                if (p.velocity > 0) {
+                    p.velocity = Math.max(18, Math.floor(p.velocity * 0.7));
+                    updatePixelAppearance(p);
+                }
+            });
+            break;
+            
+        case 'brighten':
+            pixels.flat().forEach(p => {
+                if (p.velocity > 0) {
+                    p.velocity = Math.min(127, Math.floor(p.velocity * 1.4));
+                    updatePixelAppearance(p);
+                }
+            });
+            break;
+            
+        case 'blur':
+            // Simple blur by averaging with neighbors
+            const original = pixels.map(row => row.map(p => ({...p})));
+            for (let r = 0; r < H; r++) {
+                for (let c = 0; c < W; c++) {
+                    let totalVel = 0, count = 0;
+                    for (let dr = -1; dr <= 1; dr++) {
+                        for (let dc = -1; dc <= 1; dc++) {
+                            const nr = r + dr, nc = c + dc;
+                            if (nr >= 0 && nr < H && nc >= 0 && nc < W) {
+                                totalVel += original[nr][nc].velocity;
+                                count++;
+                            }
+                        }
+                    }
+                    pixels[r][c].velocity = Math.floor(totalVel / count);
+                    updatePixelAppearance(pixels[r][c]);
+                }
+            }
+            break;
+            
+        case 'noise':
+            pixels.flat().forEach(p => {
+                if (Math.random() < 0.3) {
+                    p.velocity = p.velocity > 0 ? 0 : Math.floor(Math.random() * 128);
+                    if (p.velocity > 0) {
+                        p.h = Math.floor(Math.random() * 128);
+                        p.s = 100 + Math.floor(Math.random() * 28);
+                        p.l = 40 + Math.floor(Math.random() * 48);
+                    }
+                    updatePixelAppearance(p);
+                }
+            });
+            break;
+            
+        case 'mirror_h':
+            // Mirror horizontally
+            for (let r = 0; r < H; r++) {
+                for (let c = 0; c < Math.floor(W/2); c++) {
+                    const src = {...pixels[r][c]};
+                    const dst = pixels[r][W - 1 - c];
+                    dst.velocity = src.velocity;
+                    dst.h = src.h;
+                    dst.s = src.s;
+                    dst.l = src.l;
+                    updatePixelAppearance(dst);
+                }
+            }
+            break;
+            
+        case 'mirror_v':
+            // Mirror vertically
+            for (let r = 0; r < Math.floor(H/2); r++) {
+                for (let c = 0; c < W; c++) {
+                    const src = {...pixels[r][c]};
+                    const dst = pixels[H - 1 - r][c];
+                    dst.velocity = src.velocity;
+                    dst.h = src.h;
+                    dst.s = src.s;
+                    dst.l = src.l;
+                    updatePixelAppearance(dst);
+                }
+            }
+            break;
+            
+        case 'randomize':
+            pixels.flat().forEach(p => {
+                p.velocity = Math.random() < 0.4 ? Math.floor(Math.random() * 128) : 0;
+                if (p.velocity > 0) {
+                    p.h = Math.floor(Math.random() * 128);
+                    p.s = 80 + Math.floor(Math.random() * 48);
+                    p.l = 32 + Math.floor(Math.random() * 64);
+                }
+                updatePixelAppearance(p);
+            });
+            break;
+    }
+    
+    showStatus(`Applied ${effect} effect to grid`);
+}
+
+// Import image
+function setupFileImport() {
+    const input = document.getElementById('fileInput');
+    input.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => importImage(img);
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+function importImage(img) {
+    const canvas = document.getElementById('importCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    canvas.width = W;
+    canvas.height = H;
+    ctx.drawImage(img, 0, 0, W, H);
+    
+    const imageData = ctx.getImageData(0, 0, W, H);
+    const data = imageData.data;
+    
+    clearGrid();
+    
+    for (let r = 0; r < H; r++) {
+        for (let c = 0; c < W; c++) {
+            const idx = (r * W + c) * 4;
+            const brightness = (data[idx] + data[idx+1] + data[idx+2]) / 3;
+            
+            if (brightness > 30) {
+                const pixel = pixels[r][c];
+                pixel.velocity = Math.floor((brightness / 255) * 127);
+                
+                // Convert RGB to HSL for color
+                const rgb = { r: data[idx], g: data[idx+1], b: data[idx+2] };
+                const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
+                pixel.h = Math.floor(hsl.h * 127);
+                pixel.s = Math.floor(hsl.s * 127);
+                pixel.l = Math.floor(hsl.l * 127);
+                
+                updatePixelAppearance(pixel);
+            }
+        }
+    }
+    
+    showStatus('Image imported');
+}
+
+function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    let h, s, l = (max + min) / 2;
+    
+    if (max === min) {
+        h = s = 0;
+    } else {
+        const d = max - min;
+        s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        
+        switch(max) {
+            case r: h = ((g - b) / d + (g < b ? 6 : 0)) / 6; break;
+            case g: h = ((b - r) / d + 2) / 6; break;
+            case b: h = ((r - g) / d + 4) / 6; break;
+        }
+    }
+    
+    return { h, s, l };
+}
+
+// Additional pattern generators
+function genTopDownSine() {
+    const total = 10;
+    const duration = parseFloat(document.getElementById('duration').value);
+    const vels = [0, 42, 84, 127];
+    
+    for (let f = 0; f < total; f++) {
+        const notes = [];
+        for (let r = 0; r < H; r++) {
+            const angle = 2 * Math.PI * (r / H + f / total);
+            const val = (Math.sin(angle) + 1) / 2;
+            const vel = vels[Math.floor(val * (vels.length - 1) + 0.5)];
+            
+            if (vel > 0) {
+                for (let c = 0; c < W; c++) {
+                    const key = `${r},${c}`;
+                    const note = rcToNote.get(key);
+                    if (note) {
+                        notes.push({ note, velocity: vel, h: brush.h, s: brush.s, l: brush.l });
+                    }
+                }
+            }
+        }
+        frames.push({ notes, duration });
+    }
+    updateFrameDisplay();
+}
+
+function genDualWave() {
+    const total = 16;
+    const duration = parseFloat(document.getElementById('duration').value);
+    
+    for (let f = 0; f < total; f++) {
+        const notes = [];
+        for (let c = 0; c < W; c++) {
+            const a1 = Math.sin(2 * Math.PI * (c / W + f / total));
+            const a2 = Math.sin(4 * Math.PI * (c / W - f / total));
+            const val = (a1 + a2 + 2) / 4;
+            const r = Math.floor((H - 1) * (1 - val) + 0.5);
+            
+            const key = `${r},${c}`;
+            const note = rcToNote.get(key);
+            if (note) {
+                notes.push({ note, velocity: 127, h: brush.h, s: brush.s, l: brush.l });
+            }
+        }
+        frames.push({ notes, duration });
+    }
+    updateFrameDisplay();
+}
+
+function genStarfield() {
+    const total = 12;
+    const duration = parseFloat(document.getElementById('duration').value);
+    const stars = Array.from({length: 36}, () => ({
+        r: Math.floor(Math.random() * H),
+        c: Math.floor(Math.random() * W)
+    }));
+    
+    for (let f = 0; f < total; f++) {
+        const notes = [];
+        stars.forEach(star => {
+            const key = `${star.r},${star.c}`;
+            const note = rcToNote.get(key);
+            if (note) {
+                notes.push({ note, velocity: 127, h: brush.h, s: brush.s, l: brush.l });
+            }
+            star.r = (star.r + 1) % H;
+            star.c = (star.c + 1) % W;
+        });
+        frames.push({ notes, duration });
+    }
+    updateFrameDisplay();
+}
+
+function genExpandingCircle() {
+    const total = 16;
+    const duration = parseFloat(document.getElementById('duration').value);
+    const cx = (W - 1) / 2;
+    const cy = (H - 1) / 2;
+    const maxR = Math.hypot(cx, cy);
+    
+    for (let f = 0; f < total; f++) {
+        const notes = [];
+        const radius = (f / (total - 1)) * maxR;
+        
+        for (let r = 0; r < H; r++) {
+            for (let c = 0; c < W; c++) {
+                const dist = Math.hypot(c - cx, r - cy);
+                if (Math.abs(dist - radius) < 0.5) {
+                    const key = `${r},${c}`;
+                    const note = rcToNote.get(key);
+                    if (note) {
+                        notes.push({ note, velocity: 127, h: brush.h, s: brush.s, l: brush.l });
+                    }
+                }
+            }
+        }
+        frames.push({ notes, duration });
+    }
+    updateFrameDisplay();
+}
+
+function genDiagonalLine() {
+    const total = 12;
+    const duration = parseFloat(document.getElementById('duration').value);
+    
+    for (let f = 0; f < total; f++) {
+        const notes = [];
+        for (let c = 0; c < W; c++) {
+            const r = (c + f) % H;
+            const key = `${r},${c}`;
+            const note = rcToNote.get(key);
+            if (note) {
+                notes.push({ note, velocity: 127, h: brush.h, s: brush.s, l: brush.l });
+            }
+        }
+        frames.push({ notes, duration });
+    }
+    updateFrameDisplay();
+}
+
+function genRain() {
+    const total = 12;
+    const duration = parseFloat(document.getElementById('duration').value);
+    const drops = Array.from({length: 20}, () => ({
+        r: Math.floor(Math.random() * H),
+        c: Math.floor(Math.random() * W)
+    }));
+    
+    for (let f = 0; f < total; f++) {
+        const notes = [];
+        drops.forEach(drop => {
+            drop.r = (drop.r + 1) % H;
+            const key = `${drop.r},${drop.c}`;
+            const note = rcToNote.get(key);
+            if (note) {
+                notes.push({ note, velocity: 127, h: brush.h, s: brush.s, l: brush.l });
+            }
+        });
+        frames.push({ notes, duration });
+    }
+    updateFrameDisplay();
+}
+
+function genWeave() {
+    const total = 16;
+    const duration = parseFloat(document.getElementById('duration').value);
+    
+    for (let f = 0; f < total; f++) {
+        const notes = [];
+        for (let r = 0; r < H; r++) {
+            for (let c = 0; c < W; c++) {
+                if ((r + Math.floor(c / 3) + f) % 2 === 0) {
+                    const key = `${r},${c}`;
+                    const note = rcToNote.get(key);
+                    if (note) {
+                        notes.push({ note, velocity: 127, h: brush.h, s: brush.s, l: brush.l });
+                    }
+                }
+            }
+        }
+        frames.push({ notes, duration });
+    }
+    updateFrameDisplay();
+}
+
+function genSpiral() {
+    const total = 12;
+    const duration = parseFloat(document.getElementById('duration').value);
+    const cx = (W - 1) / 2;
+    const cy = (H - 1) / 2;
+    const maxR = Math.hypot(cx, cy);
+    
+    for (let f = 0; f < total; f++) {
+        const notes = [];
+        const target = (f / total) * maxR;
+        
+        for (let r = 0; r < H; r++) {
+            for (let c = 0; c < W; c++) {
+                const dist = Math.hypot(c - cx, r - cy);
+                if (Math.abs(dist - target) < 0.4) {
+                    const key = `${r},${c}`;
+                    const note = rcToNote.get(key);
+                    if (note) {
+                        notes.push({ note, velocity: 127, h: brush.h, s: brush.s, l: brush.l });
+                    }
+                }
+            }
+        }
+        frames.push({ notes, duration });
+    }
+    updateFrameDisplay();
+}
+
+function genBouncerLine() {
+    const total = 16;
+    const duration = parseFloat(document.getElementById('duration').value);
+    
+    for (let f = 0; f < total; f++) {
+        const notes = [];
+        const t = f % (2 * (W - 1));
+        const c = t < W ? t : 2 * (W - 1) - t;
+        
+        for (let r = 0; r < H; r++) {
+            const key = `${r},${c}`;
+            const note = rcToNote.get(key);
+            if (note) {
+                notes.push({ note, velocity: 127, h: brush.h, s: brush.s, l: brush.l });
+            }
+        }
+        frames.push({ notes, duration });
+    }
+    updateFrameDisplay();
+}
+
+function genColumnsPulse() {
+    const total = 12;
+    const duration = parseFloat(document.getElementById('duration').value);
+    const vels = [42, 84, 127, 84, 42];
+    
+    for (let f = 0; f < total; f++) {
+        const notes = [];
+        const c = f % W;
+        
+        for (let r = 0; r < H; r++) {
+            const key = `${r},${c}`;
+            const note = rcToNote.get(key);
+            if (note) {
+                const vel = vels[(r + f) % vels.length];
+                notes.push({ note, velocity: vel, h: brush.h, s: brush.s, l: brush.l });
+            }
+        }
+        frames.push({ notes, duration });
+    }
+    updateFrameDisplay();
+}
+
+function genSnakeCrawl() {
+    const total = 24;
+    const duration = parseFloat(document.getElementById('duration').value);
+    const path = [];
+    
+    for (let r = 0; r < H; r++) {
+        for (let c = 0; c < W; c++) {
+            path.push({ r, c });
+        }
+    }
+    
+    const L = Math.min(24, Math.max(6, W));
+    
+    for (let f = 0; f < total; f++) {
+        const notes = [];
+        const head = Math.floor((f * path.length / total)) % path.length;
+        
+        for (let i = 0; i < L; i++) {
+            const idx = (head - i + path.length) % path.length;
+            const { r, c } = path[idx];
+            const key = `${r},${c}`;
+            const note = rcToNote.get(key);
+            if (note) {
+                const vel = Math.max(24, Math.floor(127 * (1 - i / L)));
+                notes.push({ note, velocity: vel, h: brush.h, s: brush.s, l: brush.l });
+            }
+        }
+        frames.push({ notes, duration });
+    }
+    updateFrameDisplay();
+}
+
+function genRipple() {
+    const total = 16;
+    const duration = parseFloat(document.getElementById('duration').value);
+    const vels = [42, 84, 127, 84];
+    const cx = (W - 1) / 2;
+    const cy = (H - 1) / 2;
+    const maxR = Math.hypot(cx, cy);
+    
+    for (let f = 0; f < total; f++) {
+        const notes = [];
+        const radius = (f / total) * maxR;
+        
+        for (let r = 0; r < H; r++) {
+            for (let c = 0; c < W; c++) {
+                const dist = Math.hypot(c - cx, r - cy);
+                if (Math.abs(dist - radius) < 0.45) {
+                    const key = `${r},${c}`;
+                    const note = rcToNote.get(key);
+                    if (note) {
+                        const vel = vels[(f + r + c) % vels.length];
+                        notes.push({ note, velocity: vel, h: brush.h, s: brush.s, l: brush.l });
+                    }
+                }
+            }
+        }
+        frames.push({ notes, duration });
+    }
+    updateFrameDisplay();
+}
+
+function genWipeQuad() {
+    const total = 12;
+    const duration = parseFloat(document.getElementById('duration').value);
+    
+    for (let f = 0; f < total; f++) {
+        const notes = [];
+        const k = f % 4;
+        const step = Math.floor(f / 4);
+        
+        if (k === 0) { // left to right
+            for (let r = 0; r < H; r++) {
+                for (let c = 0; c <= Math.min(W - 1, step); c++) {
+                    const key = `${r},${c}`;
+                    const note = rcToNote.get(key);
+                    if (note) {
+                        notes.push({ note, velocity: 127, h: brush.h, s: brush.s, l: brush.l });
+                    }
+                }
+            }
+        } else if (k === 1) { // right to left
+            for (let r = 0; r < H; r++) {
+                for (let c = Math.max(0, W - 1 - step); c < W; c++) {
+                    const key = `${r},${c}`;
+                    const note = rcToNote.get(key);
+                    if (note) {
+                        notes.push({ note, velocity: 127, h: brush.h, s: brush.s, l: brush.l });
+                    }
+                }
+            }
+        } else if (k === 2) { // top to bottom
+            for (let r = 0; r <= Math.min(H - 1, step); r++) {
+                for (let c = 0; c < W; c++) {
+                    const key = `${r},${c}`;
+                    const note = rcToNote.get(key);
+                    if (note) {
+                        notes.push({ note, velocity: 127, h: brush.h, s: brush.s, l: brush.l });
+                    }
+                }
+            }
+        } else { // bottom to top
+            for (let r = Math.max(0, H - 1 - step); r < H; r++) {
+                for (let c = 0; c < W; c++) {
+                    const key = `${r},${c}`;
+                    const note = rcToNote.get(key);
+                    if (note) {
+                        notes.push({ note, velocity: 127, h: brush.h, s: brush.s, l: brush.l });
+                    }
+                }
+            }
+        }
+        frames.push({ notes, duration });
+    }
+    updateFrameDisplay();
+}
+
+// Shared filename prefix prompt (remembered via localStorage)
+function getExportPrefix(kind) {
+  const prev = localStorage.getItem('pixmid_prefix') || 'pixmid_animation';
+  const entered = prompt(`File name prefix for ${kind} export:`, prev);
+  const raw = (entered == null || entered.trim() === '') ? prev : entered.trim();
+  const safe = raw.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 64);
+  localStorage.setItem('pixmid_prefix', safe);
+  return safe;
+}
+
+// Export/Import functions
+/**
+ * exportMIDI() - Exports animation frames as MIDI file(s)
+ *
+ * MIDI Export System:
+ * - Single File: All pixels fit in one MIDI file (≤84 pixels)
+ * - Split Files: Large grids split into multiple MIDI files for DMX compatibility
+ *
+ * DMX Universe Mapping:
+ * - Each DMX universe supports 512 channels
+ * - RGB pixels use 3 channels each (170 pixel max per universe)
+ * - We use 84 pixels/file = 252 DMX channels (safe margin)
+ *
+ * CC Channel Mapping (1:1 Pixel-to-CC):
+ * - Each pixel gets its own CC channel for hue data
+ * - CC channels 4-87 (84 channels) in each file
+ * - Part 1: Pixels 0-83 → CC 4-87 in file 1
+ * - Part 2: Pixels 84-167 → CC 4-87 in file 2 (recycled range)
+ *
+ * Note Mapping:
+ * - Notes are remapped per file to stay within MIDI range
+ * - Global pixel index → local note number per file
+ */
+function exportMIDI() {
+  if (!Array.isArray(frames) || frames.length === 0) {
+    showStatus('No frames to export');
+    return;
+  }
+
+  // Multi-fixture export path
+  if (config.fixtures.enabled && config.fixtures.instances.length > 0) {
+    exportMIDIMultiFixture();
+    return;
+  }
+
+  // Sequential download helpers (reliable across browsers)
+  function triggerDownload(blob, filename) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.style.display = 'none';
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      requestAnimationFrame(() => {
+        a.click();
+        setTimeout(() => {
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          resolve();
+        }, 1200); // allow time for download to start
+      });
+    });
+  }
+  async function downloadBlobsSequentially(items, delayMs = 300) {
+    for (let i = 0; i < items.length; i++) {
+      const { blob, filename } = items[i];
+      showStatus(`Downloading file ${i + 1}/${items.length}: ${filename}`);
+      await triggerDownload(blob, filename);
+      await new Promise(r => setTimeout(r, delayMs));
+    }
+  }
+
+  const prefix = getExportPrefix('MIDI');
+  const totalPixels = W * H;
+  const pixelsPerFile = Math.max(1, parseInt(getPixelsPerFile(), 10) || 84);
+  const needsSplit = totalPixels > pixelsPerFile;
+  const exportVelocity = document.getElementById('exportVelocityToCC')?.checked || false;
+
+  // Calculate export statistics for user feedback
+  const numParts = needsSplit ? Math.ceil(totalPixels / pixelsPerFile) : 1;
+  const ccChannelsPerFile = Math.min(pixelsPerFile, 84);
+  const totalCCChannels = exportVelocity ? ccChannelsPerFile * 2 : ccChannelsPerFile; // Double if velocity included
+  const dmxChannelsPerFile = ccChannelsPerFile * 3; // RGB = 3 channels per pixel
+
+  // Show export info to user before starting
+  if (needsSplit) {
+    const velocityInfo = exportVelocity ? `\nVelocity CC: ${ccChannelsPerFile} channels (CC ${4 + ccChannelsPerFile}-${3 + totalCCChannels})` : '';
+    const confirmMsg = `Export ${numParts} MIDI files?\n\n` +
+      `Grid: ${W}×${H} (${totalPixels} pixels)\n` +
+      `Files: ${numParts} files × ${pixelsPerFile} pixels/file\n` +
+      `Hue CC: ${ccChannelsPerFile} channels (CC 4-${3 + ccChannelsPerFile})` +
+      velocityInfo + `\n` +
+      `DMX Channels: ${dmxChannelsPerFile} per file (${totalPixels * 3} total)\n` +
+      `Frames: ${frames.length}`;
+
+    if (!confirm(confirmMsg)) {
+      showStatus('Export cancelled');
+      return;
+    }
+  }
+
+  // Single-file path (no split)
+  if (!needsSplit) {
+    showStatus('Exporting MIDI file...');
+    const midiData = createMIDI(frames, {
+      pixelToCCMapping: true,
+      exportVelocityToCC: exportVelocity
+    });
+    const blob = new Blob([midiData], { type: 'audio/midi' });
+    const ccInfo = exportVelocity ? ` (${ccChannelsPerFile} hue + ${ccChannelsPerFile} velocity CC)` : ` (${ccChannelsPerFile} CC)`;
+    triggerDownload(blob, `${prefix}.mid`)
+      .then(() => showStatus(`MIDI exported: 1 file, ${totalPixels} pixels${ccInfo}`));
+    return;
+  }
+
+  // --- Linear Split Path for DMX Universe Compatibility ---
+  // Show initial progress
+  showStatus(`Preparing ${numParts} MIDI files...`);
+
+  const framesByPart = Array.from({ length: numParts }, () => []);
+  const baseNote = config.startNote || 1;
+  const noteToGlobalIndex = (n) => n - baseNote;
+
+  // Partition each frame's notes into linear chunks (e.g., 84 pixels per file)
+  // Example: 20×20 grid (400 pixels) → 5 files of 84 pixels + 1 file of 16 pixels
+  frames.forEach((frame) => {
+    for (let part = 0; part < numParts; part++) {
+      const startIdx = part * pixelsPerFile;
+      const endIdx = Math.min(totalPixels, startIdx + pixelsPerFile);
+
+      // Filter notes that belong to this part's pixel range
+      const partNotes = frame.notes.filter(nd => {
+        const gi = noteToGlobalIndex(nd.note);
+        return gi >= startIdx && gi < endIdx;
+      });
+
+      framesByPart[part].push({
+        notes: partNotes.map(n => ({ ...n })),
+        duration: frame.duration
+      });
+    }
+  });
+  
+  // Build downloads queue - prepare all MIDI files for sequential download
+  const queue = [];
+  for (let part = 0; part < numParts; part++) {
+    const startIdx = part * pixelsPerFile;
+
+    // Note remapping: Convert global note numbers to local per-file range
+    // Example: Global notes 85-168 (part 2) → Local notes 1-84
+    const remap = (n) => {
+      const gi = n - baseNote;          // Global index: 0..(totalPixels-1)
+      const localIdx = gi - startIdx;   // Local index within this file: 0..(pixelsPerFile-1)
+      return baseNote + Math.max(0, localIdx);
+    };
+
+    // CC Channel Mapping (1:1 Pixel-to-CC):
+    // Each pixel gets its own CC channel for hue data
+    // All files use CC 4-87 (recycled range across files for DMX compatibility)
+    const ccPerPartOnly = true; // Each file gets independent CC channels
+    const ccChannelOffset = 0;  // Always start at CC 4 in each file
+    
+    const midiData = createMIDI(framesByPart[part], {
+      remapNote: remap,
+      ccPerPartOnly,
+      ccChannelOffset,
+      pixelToCCMapping: true, // Enable 1:1 pixel to CC mapping
+      exportVelocityToCC: exportVelocity // Include velocity data as CC
+    });
+    const blob = new Blob([midiData], { type: 'audio/midi' });
+    const filename = `${prefix}_part-${part + 1}_of-${numParts}_pixels-${Math.min(pixelsPerFile, totalPixels - startIdx)}.mid`;
+    queue.push({ blob, filename });
+  }
+
+  downloadBlobsSequentially(queue)
+    .then(() => {
+      const summary = `MIDI export complete!\n` +
+        `${numParts} files, ${totalPixels} pixels, ${frames.length} frames\n` +
+        `${ccChannelsPerFile} CC channels/file, ${dmxChannelsPerFile} DMX channels/file`;
+      showStatus(summary.replace(/\n/g, ' • '));
+    })
+    .catch(() => showStatus('Export finished with a download error (check download permissions).'));
+}
+
+/**
+ * createMIDI() - Generates binary MIDI file data from animation frames
+ *
+ * Parameters:
+ * @param {Array} frames - Animation frames with note data and durations
+ * @param {Object} opts - Options object:
+ *   - remapNote: Function to remap note numbers (for split files)
+ *   - ccPerPartOnly: If true, use simplified CC mapping
+ *   - ccChannelOffset: Offset for CC channel numbering
+ *   - pixelToCCMapping: Enable 1:1 pixel-to-CC channel mapping
+ *
+ * MIDI Structure:
+ * - Format 0 (single track)
+ * - PPQ (Pulses Per Quarter note) = 960 (high resolution)
+ * - Tempo-independent timing (uses musical note durations)
+ *
+ * Event Types:
+ * - Note On/Off: Pixel velocity (triggers)
+ * - CC (Control Change): Hue values for color data
+ *
+ * @returns {Uint8Array} Binary MIDI file data
+ */
+function createMIDI(frames, opts = {}) {
+  const remapNote = typeof opts.remapNote === 'function' ? opts.remapNote : (n) => n;
+  const ccPerPartOnly = !!opts.ccPerPartOnly;
+  const ccChannelOffset = opts.ccChannelOffset || 0;
+  const pixelToCCMapping = !!opts.pixelToCCMapping;
+  const exportVelocityToCC = !!opts.exportVelocityToCC;
+
+  // MIDI header (format 0, 1 track, ppq=960)
+  const header = [0x4D, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x01];
+  const ppq = 960; // High resolution timing
+  header.push((ppq >> 8) & 0xFF, ppq & 0xFF);
+
+  const track = [0x4D, 0x54, 0x72, 0x6B];
+  const events = [];
+
+  const allEvents = [];
+  let currentTime = 0;
+
+  frames.forEach(frame => {
+    const startTime = currentTime;
+    const durationTicks = Math.round(frame.duration * ppq);
+    const endTime = startTime + durationTicks;
+
+    // CC events for hue values
+    if (pixelToCCMapping) {
+      // 1:1 Pixel-to-CC mapping: Each note gets its own CC number
+      // CC numbers must stay 0-127. We use CC 4+ for hue on MIDI channel 0.
+      // For velocity CC, we use the same CC number but on MIDI channel 1.
+      frame.notes.forEach(noteData => {
+        const localNote = remapNote(noteData.note);
+        const ccNumber = localNote - (config.startNote || 1) + 4; // CC 4+ per pixel
+
+        // Clamp CC number to valid MIDI range
+        if (ccNumber > 127) return;
+
+        allEvents.push({
+          time: startTime,
+          type: 'cc',
+          midiChannel: 0,
+          channel: ccNumber,
+          value: Math.min(127, noteData.h || 0)
+        });
+
+        // Optional: Export velocity as CC on MIDI channel 1 (same CC numbers)
+        if (exportVelocityToCC) {
+          allEvents.push({
+            time: startTime,
+            type: 'cc',
+            midiChannel: 1,
+            channel: ccNumber,
+            value: Math.min(127, noteData.velocity || 0)
+          });
+        }
+      });
+    } else if (!ccPerPartOnly) {
+      const hueValues = getHueValuesForFrame(frame); // uses original mapping + note numbers
+      hueValues.forEach((hue, ccChannel) => {
+        allEvents.push({
+          time: startTime,
+          type: 'cc',
+          channel: ccChannel + 4 + ccChannelOffset, // section-specific CC channels
+          value: hue
+        });
+      });
+    } else {
+      // Per-part-only CCs: compute from only the notes present in this frame (subset),
+      // averaged across their positions, without relying on rcToNote.
+      const hueAvg = (frame.notes.length
+        ? Math.round(frame.notes.reduce((a, n) => a + (n.h || 0), 0) / frame.notes.length)
+        : 0);
+      // Put it on one CC lane (or expand to multiple lanes if you want)
+      allEvents.push({ time: startTime, type: 'cc', channel: 4, value: hueAvg });
+    }
+
+    // Note events (remap at emission time)
+    frame.notes.forEach(noteData => {
+      const outNote = remapNote(noteData.note);
+      allEvents.push({ time: startTime, type: 'noteOn', note: outNote, velocity: noteData.velocity });
+      allEvents.push({ time: endTime,   type: 'noteOff', note: outNote, velocity: 0 });
+    });
+
+    currentTime = endTime;
+  });
+
+  // Sort: by time, CC first, then noteOff before noteOn at same tick
+  allEvents.sort((a, b) => {
+    if (a.time !== b.time) return a.time - b.time;
+    if (a.type === 'cc' && b.type !== 'cc') return -1;
+    if (a.type !== 'cc' && b.type === 'cc') return 1;
+    if (a.type === 'noteOff' && b.type === 'noteOn') return -1;
+    if (a.type === 'noteOn' && b.type === 'noteOff') return 1;
+    return 0;
+  });
+
+  // Emit variable-length encoded delta times and events
+  let lastTime = 0;
+  allEvents.forEach(event => {
+    const deltaTime = event.time - lastTime;
+    const deltaBytes = encodeDeltaTime(deltaTime);
+    events.push(...deltaBytes);
+
+    if (event.type === 'cc') {
+      const midiCh = (event.midiChannel || 0) & 0x0F;
+      events.push(0xB0 | midiCh, event.channel & 0x7F, event.value & 0x7F);
+    } else if (event.type === 'noteOn') {
+      events.push(0x90, event.note & 0x7F, event.velocity & 0x7F);
+    } else {
+      events.push(0x80, event.note & 0x7F, event.velocity & 0x7F);
+    }
+
+    lastTime = event.time;
+  });
+
+  // End of track
+  events.push(0x00, 0xFF, 0x2F, 0x00);
+
+  // Track length
+  const trackLen = events.length;
+  track.push((trackLen >> 24) & 0xFF, (trackLen >> 16) & 0xFF, (trackLen >> 8) & 0xFF, trackLen & 0xFF);
+  track.push(...events);
+
+  return new Uint8Array([...header, ...track]);
+}
+
+/**
+ * Legacy function: getHueValuesForFrame()
+ * Used for grouped CC mapping (backward compatibility)
+ * Current implementation uses 1:1 pixel-to-CC mapping instead
+ */
+function getHueValuesForFrame(frame) {
+    // Create map of note to hue for this frame
+    const noteHues = new Map();
+    frame.notes.forEach(noteData => {
+        noteHues.set(noteData.note, noteData.h);
+    });
+
+    // Get color group positions (2x2 groups or custom size)
+    const colorGroups = getColorGroupPositions();
+    const hueValues = [];
+
+    colorGroups.forEach((group, index) => {
+        let totalHue = 0;
+        let count = 0;
+
+        // Average hues in this group
+        group.forEach(pos => {
+            const key = `${pos.r},${pos.c}`;
+            const note = rcToNote.get(key);
+
+            if (note && noteHues.has(note)) {
+                totalHue += noteHues.get(note);
+                count++;
+            }
+        });
+
+        hueValues[index] = count > 0 ? Math.round(totalHue / count) : 0;
+    });
+
+    return hueValues;
+}
+
+/**
+ * Legacy function: getColorGroupPositions()
+ * Creates pixel groups for averaged CC mapping (backward compatibility)
+ * Current implementation uses 1:1 pixel-to-CC mapping instead
+ */
+function getColorGroupPositions() {
+    const groups = [];
+    const groupW = config.colorGroupSize.width;
+    const groupH = config.colorGroupSize.height;
+
+    // Create 2x2 (or custom size) groups
+    for (let r = 0; r < H; r += groupH) {
+        for (let c = 0; c < W; c += groupW) {
+            const group = [];
+
+            // Collect all pixels in this group
+            for (let gr = 0; gr < groupH && (r + gr) < H; gr++) {
+                for (let gc = 0; gc < groupW && (c + gc) < W; gc++) {
+                    group.push({ r: r + gr, c: c + gc });
+                }
+            }
+
+            if (group.length > 0) {
+                groups.push(group);
+            }
+        }
+    }
+
+    return groups;
+}
+
+// Helper function to encode MIDI delta time
+function encodeDeltaTime(ticks) {
+    const bytes = [];
+    let value = ticks;
+    
+    // Handle zero case
+    if (value === 0) return [0x00];
+    
+    // Convert to variable-length quantity
+    do {
+        bytes.unshift(value & 0x7F);
+        value >>= 7;
+    } while (value > 0);
+    
+    // Set continuation bit for all bytes except the last
+    for (let i = 0; i < bytes.length - 1; i++) {
+        bytes[i] |= 0x80;
+    }
+    
+    return bytes;
+}
+
+function exportJSON() {
+  const prefix = getExportPrefix('Project JSON');
+
+  const data = {
+    width: W,
+    height: H,
+    frames: frames,
+    bpm: parseInt(document.getElementById('bpm').value, 10) || 120
+  };
+
+  // If you also want to include split settings, uncomment:
+  
+  data.split = {
+    mode: document.getElementById('splitMode')?.value || 'default',
+    defaultPixelsPerFile: config.split?.defaultPixelsPerFile || 84,
+    custom: {
+      w: parseInt(document.getElementById('splitW')?.value || '6', 10),
+      h: parseInt(document.getElementById('splitH')?.value || '6', 10)
+    }
+  };
+
+  // Save fixture configuration
+  if (config.fixtures.types.length > 0 || config.fixtures.instances.length > 0) {
+    data.fixtures = {
+      types: config.fixtures.types,
+      instances: config.fixtures.instances
+    };
+  }
+
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${prefix}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+
+  showStatus('Project exported');
+}
+
+function importJSON() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json';
+    
+    input.onchange = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const data = JSON.parse(e.target.result);
+                W = data.width || 12;
+                H = data.height || 10;
+                frames = data.frames || [];
+                
+                document.getElementById('gridWidth').value = W;
+                document.getElementById('gridHeight').value = H;
+                document.getElementById('bpm').value = data.bpm || 120;
+                
+                setupGrid();
+                updateFrameDisplay();
+                if (frames.length > 0) {
+                    displayFrame(0);
+                }
+
+                if (data.split) {
+                    const mode = data.split.mode || 'default';
+                    document.getElementById('splitMode').value = mode;
+                    document.getElementById('customSplitFields').style.display = (mode === 'custom') ? 'grid' : 'none';
+                    document.getElementById('multiFixtureSection').style.display = (mode === 'multi-fixture') ? 'block' : 'none';
+                    config.fixtures.enabled = (mode === 'multi-fixture');
+                    if (data.split.custom) {
+                        document.getElementById('splitW').value = data.split.custom.w || 6;
+                        document.getElementById('splitH').value = data.split.custom.h || 6;
+                    }
+                    if (typeof data.split.defaultPixelsPerFile === 'number') {
+                        config.split.defaultPixelsPerFile = data.split.defaultPixelsPerFile;
+                    }
+                }
+
+                // Restore fixture configuration
+                if (data.fixtures) {
+                    config.fixtures.types = data.fixtures.types || [];
+                    config.fixtures.instances = data.fixtures.instances || [];
+                    config.fixtures.nextId = Math.max(
+                        ...config.fixtures.types.map(t => parseInt(t.id.replace('ft_','')) || 0),
+                        ...config.fixtures.instances.map(i => parseInt(i.id.replace('fi_','')) || 0),
+                        0
+                    ) + 1;
+                    renderFixtureTypeList();
+                    updateFixtureTypeDropdown();
+                    renderFixtureInstanceList();
+                }
+
+                showStatus('Project imported');
+
+            } catch (err) {
+                showStatus('Error importing project');
+            }
+        };
+        reader.readAsText(file);
+    };
+    
+    input.click();
+}
+
+// Utility functions
+function showStatus(message) {
+    const status = document.getElementById('status');
+    status.textContent = message;
+    status.classList.add('show');
+    
+    setTimeout(() => {
+        status.classList.remove('show');
+    }, 3000);
+}
+
+// New functions for enhanced features
+function handlePixelInteraction(pixel, e) {
+    switch(drawMode) {
+        case 'pencil':
+            if (e.shiftKey) {
+                pixel.velocity = 0;
+            } else {
+                const vels = [0, 25, 51, 76, 102, 127];
+                const idx = vels.indexOf(pixel.velocity);
+
+                if (idx === -1) {
+                    const closest = vels.reduce((prev, curr) =>
+                        Math.abs(curr - pixel.velocity) < Math.abs(prev - pixel.velocity) ? curr : prev
+                    );
+                    const closestIdx = vels.indexOf(closest);
+                    pixel.velocity = vels[(closestIdx + 1) % vels.length];
+                } else {
+                    pixel.velocity = vels[(idx + 1) % vels.length];
+                }
+
+                if (pixel.velocity > 0) {
+                    pixel.h = brush.h;
+                    pixel.s = brush.s;
+                    pixel.l = brush.l;
+                }
+            }
+            updatePixelAppearance(pixel);
+            break;
+
+        case 'paint':
+            pixel.velocity = 127;
+            pixel.h = brush.h;
+            pixel.s = brush.s;
+            pixel.l = brush.l;
+            updatePixelAppearance(pixel);
+            break;
+
+        case 'erase':
+            pixel.velocity = 0;
+            updatePixelAppearance(pixel);
+            break;
+    }
+}
+
+function setDrawMode(mode) {
+    drawMode = mode;
+    document.getElementById('pencilMode').classList.toggle('primary', mode === 'pencil');
+    document.getElementById('paintMode').classList.toggle('primary', mode === 'paint');
+    document.getElementById('eraseMode').classList.toggle('primary', mode === 'erase');
+    showStatus(`Drawing mode: ${mode}`);
+}
+
+function setTransformMode(mode) {
+    transformMode = mode;
+    document.getElementById('donutMode').classList.toggle('primary', mode === 'donut');
+    document.getElementById('expandMode').classList.toggle('primary', mode === 'expand');
+    if (mode === 'expand') {
+        setupExpandedGrid();
+    }
+    showStatus(`Transform mode: ${mode}`);
+}
+
+function setupExpandedGrid() {
+    expandedW = W * 3;
+    expandedH = H * 3;
+    expandedGrid = Array(expandedH).fill().map(() => 
+        Array(expandedW).fill().map(() => ({velocity: 0, h: 0, s: 127, l: 64}))
+    );
+    writeVisibleToExpanded();
+}
+
+function writeVisibleToExpanded() {
+    if (!expandedGrid) return;
+    const offsetR = Math.floor((expandedH - H) / 2);
+    const offsetC = Math.floor((expandedW - W) / 2);
+    
+    for (let r = 0; r < H; r++) {
+        for (let c = 0; c < W; c++) {
+            const src = pixels[r][c];
+            const dst = expandedGrid[r + offsetR][c + offsetC];
+            dst.velocity = src.velocity;
+            dst.h = src.h;
+            dst.s = src.s;
+            dst.l = src.l;
+        }
+    }
+}
+
+function readExpandedToVisible() {
+    if (!expandedGrid) return;
+    const offsetR = Math.floor((expandedH - H) / 2);
+    const offsetC = Math.floor((expandedW - W) / 2);
+    
+    for (let r = 0; r < H; r++) {
+        for (let c = 0; c < W; c++) {
+            const src = expandedGrid[r + offsetR][c + offsetC];
+            const dst = pixels[r][c];
+            dst.velocity = src.velocity;
+            dst.h = src.h;
+            dst.s = src.s;
+            dst.l = src.l;
+            updatePixelAppearance(dst);
+        }
+    }
+}
+
+function setupDrawingMode() {
+    // Prevent context menu on right click over the grid only
+    document.getElementById('pixelGrid').addEventListener('contextmenu', e => e.preventDefault());
+
+    // Global mouse up to stop drawing
+    document.addEventListener('mouseup', () => {
+        isDrawing = false;
+    });
+}
+
+function saveCurrentColor() {
+    const color = { h: brush.h, s: brush.s, l: brush.l };
+    colorPalette.push(color);
+    updateColorPaletteDisplay();
+    saveColorPalette();
+    showStatus('Color saved to palette');
+}
+
+function clearPalette() {
+    colorPalette = [];
+    updateColorPaletteDisplay();
+    saveColorPalette();
+    showStatus('Palette cleared');
+}
+
+function updateColorPaletteDisplay() {
+    const container = document.getElementById('colorPalette');
+    container.innerHTML = '';
+    
+    colorPalette.forEach((color, index) => {
+        const button = document.createElement('button');
+        button.style.width = '30px';
+        button.style.height = '30px';
+        button.style.margin = '2px';
+        button.style.border = '1px solid #666';
+        button.style.borderRadius = '4px';
+        button.style.cursor = 'pointer';
+        
+        const rgbColor = hslToRgb(color.h / 127, color.s / 127, color.l / 127);
+        button.style.backgroundColor = `rgb(${rgbColor.r}, ${rgbColor.g}, ${rgbColor.b})`;
+        button.title = `H:${color.h} S:${color.s} L:${color.l}`;
+        
+        button.onclick = () => {
+            brush.h = color.h;
+            brush.s = color.s;
+            brush.l = color.l;
+            document.getElementById('hueSlider').value = color.h;
+            document.getElementById('satSlider').value = color.s;
+            document.getElementById('lightSlider').value = color.l;
+            document.getElementById('hueVal').textContent = color.h;
+            document.getElementById('satVal').textContent = color.s;
+            document.getElementById('lightVal').textContent = color.l;
+            updateColorPreview();
+            showStatus('Color selected from palette');
+        };
+        
+        container.appendChild(button);
+    });
+}
+
+function saveColorPalette() {
+    localStorage.setItem('pixmid-palette', JSON.stringify(colorPalette));
+}
+
+function loadColorPalette() {
+    const saved = localStorage.getItem('pixmid-palette');
+    if (saved) {
+        colorPalette = JSON.parse(saved);
+        updateColorPaletteDisplay();
+    }
+}
+
+function setupKeyboardShortcuts() {
+    document.addEventListener('keydown', (e) => {
+        // Don't trigger shortcuts when typing in inputs
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+        
+        // Ctrl/Cmd shortcuts
+        if (e.ctrlKey || e.metaKey) {
+            switch(e.code) {
+                case 'KeyZ':
+                    if (e.shiftKey) { redo(); } else { undo(); }
+                    e.preventDefault(); return;
+                case 'KeyY': redo(); e.preventDefault(); return;
+            }
+        }
+
+        if (e.shiftKey) {
+            switch(e.code) {
+                case 'KeyP': captureFrame(); e.preventDefault(); break;
+                case 'ArrowLeft': shift('left'); e.preventDefault(); break;
+                case 'ArrowRight': shift('right'); e.preventDefault(); break;
+                case 'ArrowUp': shift('up'); e.preventDefault(); break;
+                case 'ArrowDown': shift('down'); e.preventDefault(); break;
+                case 'Comma': prevFrame(); e.preventDefault(); break;
+                case 'Period': nextFrame(); e.preventDefault(); break;
+                case 'KeyI': applyGridEffect('invert'); e.preventDefault(); break;
+                case 'KeyC': clearGrid(); e.preventDefault(); break;
+                case 'KeyR': rotate(true); e.preventDefault(); break;
+                case 'KeyL': rotate(false); e.preventDefault(); break;
+                case 'KeyM': toggleMappingOverlay(); e.preventDefault(); break;
+            }
+        } else {
+            switch(e.code) {
+                case 'Digit1': setDrawMode('pencil'); e.preventDefault(); break;
+                case 'Digit2': setDrawMode('paint'); e.preventDefault(); break;
+                case 'Digit3': setDrawMode('erase'); e.preventDefault(); break;
+                case 'KeyT': setTransformMode(transformMode === 'donut' ? 'expand' : 'donut'); e.preventDefault(); break;
+                case 'Space':
+                    if (animTimer) { stopAnimation(); } else { playAnimation(); }
+                    e.preventDefault();
+                    break;
+            }
+        }
+    });
+}
+
+// Configuration UI setup
+function setupConfigurationUI() {
+    // Sync UI with config values
+    document.getElementById('pixelWidthScale').value = config.pixelAspect.width;
+    document.getElementById('pixelHeightScale').value = config.pixelAspect.height;
+    document.getElementById('visualGroupWidth').value = config.visualGroupSize.width;
+    document.getElementById('visualGroupHeight').value = config.visualGroupSize.height;
+    document.getElementById('visualGroupSpacing').value = config.visualGroupSpacing;
+    document.getElementById('startNote').value = config.startNote;
+    document.getElementById('startCorner').value = config.startCorner;
+    document.getElementById('mappingDirection').value = config.mappingDirection;
+    document.getElementById('colorGroupWidth').value = config.colorGroupSize.width;
+    document.getElementById('colorGroupHeight').value = config.colorGroupSize.height;
+}
+
+// ==========================================
+// UNDO / REDO SYSTEM
+// ==========================================
+function getGridSnapshot() {
+    return pixels.map(row => row.map(p => ({
+        velocity: p.velocity, h: p.h, s: p.s, l: p.l, lastFrame: p.lastFrame
+    })));
+}
+
+function applyGridSnapshot(snapshot) {
+    for (let r = 0; r < H && r < snapshot.length; r++) {
+        for (let c = 0; c < W && c < snapshot[r].length; c++) {
+            const src = snapshot[r][c];
+            const dst = pixels[r][c];
+            dst.velocity = src.velocity;
+            dst.h = src.h;
+            dst.s = src.s;
+            dst.l = src.l;
+            dst.lastFrame = src.lastFrame;
+            updatePixelAppearance(dst);
+        }
+    }
+}
+
+function saveUndoState() {
+    undoStack.push(getGridSnapshot());
+    if (undoStack.length > MAX_UNDO) undoStack.shift();
+    redoStack = []; // clear redo on new action
+    updateUndoInfo();
+}
+
+function undo() {
+    if (undoStack.length === 0) { showStatus('Nothing to undo'); return; }
+    redoStack.push(getGridSnapshot());
+    applyGridSnapshot(undoStack.pop());
+    updateUndoInfo();
+    showStatus('Undo');
+}
+
+function redo() {
+    if (redoStack.length === 0) { showStatus('Nothing to redo'); return; }
+    undoStack.push(getGridSnapshot());
+    applyGridSnapshot(redoStack.pop());
+    updateUndoInfo();
+    showStatus('Redo');
+}
+
+function updateUndoInfo() {
+    const el = document.getElementById('undoInfo');
+    if (el) {
+        const parts = [];
+        if (undoStack.length) parts.push(`↩${undoStack.length}`);
+        if (redoStack.length) parts.push(`↪${redoStack.length}`);
+        el.textContent = parts.length ? parts.join(' ') : '';
+    }
+}
+
+// ==========================================
+// MIDI MAPPING OVERLAY
+// ==========================================
+function toggleMappingOverlay() {
+    mappingOverlayVisible = !mappingOverlayVisible;
+    const btn = document.getElementById('toggleOverlayBtn');
+    const legend = document.getElementById('mappingLegend');
+
+    if (mappingOverlayVisible) {
+        btn.classList.add('primary');
+        btn.textContent = 'Hide Note Map';
+        legend.style.display = 'flex';
+        updateMappingOverlay();
+    } else {
+        btn.classList.remove('primary');
+        btn.textContent = 'Show Note Map';
+        legend.style.display = 'none';
+        // Hide all labels
+        pixels.flat().forEach(p => {
+            if (p.noteLabel) p.noteLabel.classList.remove('visible');
+        });
+    }
+}
+
+function updateMappingOverlay() {
+    if (!mappingOverlayVisible) return;
+
+    // Clear all labels first
+    pixels.flat().forEach(p => {
+        if (p.noteLabel) {
+            p.noteLabel.classList.remove('visible');
+            p.noteLabel.textContent = '';
+        }
+    });
+
+    // Show note number on each pixel
+    let minNote = Infinity, maxNote = -Infinity;
+    rcToNote.forEach((note, key) => {
+        const [r, c] = key.split(',').map(Number);
+        if (pixels[r] && pixels[r][c] && pixels[r][c].noteLabel) {
+            pixels[r][c].noteLabel.textContent = note;
+            pixels[r][c].noteLabel.classList.add('visible');
+            minNote = Math.min(minNote, note);
+            maxNote = Math.max(maxNote, note);
+        }
+    });
+
+    // Update legend
+    const dir = config.mappingDirection;
+    const corner = config.startCorner;
+    const arrowMap = {
+        'snake-left': '⇠⇢', 'snake-right': '⇢⇠',
+        'snake-up': '⇡⇣', 'snake-down': '⇣⇡',
+        'left-right': '→', 'right-left': '←',
+        'top-bottom': '↓', 'bottom-top': '↑'
+    };
+
+    document.getElementById('legendArrow').textContent = arrowMap[dir] || '→';
+    document.getElementById('legendInfo').textContent = `${dir} from ${corner}`;
+    document.getElementById('legendRange').textContent =
+        (minNote <= maxNote) ? `${minNote}–${maxNote}` : '—';
+}
+
+// ==========================================
+// FRAME EFFECTS (operate on stored frames)
+// ==========================================
+function applyFrameEffect(effect) {
+    if (frames.length === 0 || currentFrame < 0 || currentFrame >= frames.length) {
+        showStatus('No frame selected');
+        return;
+    }
+
+    const frame = frames[currentFrame];
+
+    switch(effect) {
+        case 'invert': {
+            // Invert: all unmapped notes become active, active become inactive
+            const activeNotes = new Set(frame.notes.map(n => n.note));
+            const allNotes = [];
+            noteMap.forEach((pixel, note) => {
+                if (!activeNotes.has(note)) {
+                    allNotes.push({ note, velocity: 127, h: brush.h, s: brush.s, l: brush.l });
+                }
+            });
+            frame.notes = allNotes;
+            break;
+        }
+        case 'fade':
+            frame.notes = frame.notes.filter(n => {
+                n.velocity = Math.max(0, Math.floor(n.velocity * 0.7));
+                return n.velocity > 0;
+            });
+            break;
+        case 'noise':
+            // Add random notes
+            noteMap.forEach((pixel, note) => {
+                if (Math.random() < 0.2) {
+                    const existing = frame.notes.find(n => n.note === note);
+                    if (!existing) {
+                        frame.notes.push({
+                            note, velocity: Math.floor(Math.random() * 128),
+                            h: Math.floor(Math.random() * 128),
+                            s: 80 + Math.floor(Math.random() * 48),
+                            l: 32 + Math.floor(Math.random() * 64)
+                        });
+                    }
+                }
+            });
+            break;
+        case 'randomize':
+            frame.notes = [];
+            noteMap.forEach((pixel, note) => {
+                if (Math.random() < 0.4) {
+                    frame.notes.push({
+                        note, velocity: Math.floor(Math.random() * 128),
+                        h: Math.floor(Math.random() * 128),
+                        s: 80 + Math.floor(Math.random() * 48),
+                        l: 32 + Math.floor(Math.random() * 64)
+                    });
+                }
+            });
+            break;
+    }
+
+    displayFrame(currentFrame);
+    updateFrameDisplay();
+    showStatus(`Applied ${effect} to frame ${currentFrame + 1}`);
+}
+
+// ==========================================
+// MULTI-FIXTURE SYSTEM
+// ==========================================
+function setupFixtureUI() {
+    // Update max-fit info when type selection changes
+    const typeSelect = document.getElementById('fixInstType');
+    if (typeSelect) {
+        typeSelect.addEventListener('change', updateFixtureMaxInfo);
+    }
+}
+
+// --- Fixture Type CRUD ---
+function addFixtureType() {
+    const nameEl = document.getElementById('fixTypeName');
+    const wEl = document.getElementById('fixTypeW');
+    const hEl = document.getElementById('fixTypeH');
+    const name = (nameEl.value || '').trim() || `${wEl.value}x${hEl.value}`;
+    const w = Math.max(1, parseInt(wEl.value) || 4);
+    const h = Math.max(1, parseInt(hEl.value) || 2);
+
+    const id = 'ft_' + (config.fixtures.nextId++);
+    config.fixtures.types.push({ id, name, width: w, height: h });
+
+    nameEl.value = '';
+    renderFixtureTypeList();
+    updateFixtureTypeDropdown();
+    updateFixtureMaxInfo();
+    showStatus(`Fixture type "${name}" (${w}x${h}) added`);
+}
+
+function removeFixtureType(typeId) {
+    const type = config.fixtures.types.find(t => t.id === typeId);
+    const instCount = config.fixtures.instances.filter(i => i.typeId === typeId).length;
+
+    if (instCount > 0 && !confirm(`Delete "${type?.name}" and its ${instCount} instance(s)?`)) return;
+
+    config.fixtures.types = config.fixtures.types.filter(t => t.id !== typeId);
+    config.fixtures.instances = config.fixtures.instances.filter(i => i.typeId !== typeId);
+
+    renderFixtureTypeList();
+    renderFixtureInstanceList();
+    updateFixtureTypeDropdown();
+    updateFixtureMaxInfo();
+    renderFixtureOverlay();
+}
+
+function renderFixtureTypeList() {
+    const container = document.getElementById('fixtureTypeList');
+    if (!container) return;
+    container.innerHTML = '';
+
+    config.fixtures.types.forEach(type => {
+        const div = document.createElement('div');
+        div.className = 'fixture-type-item';
+        div.innerHTML = `<span>${type.name} (${type.width}x${type.height})</span>
+            <button onclick="removeFixtureType('${type.id}')" style="padding:1px 5px;font-size:10px;">x</button>`;
+        container.appendChild(div);
+    });
+}
+
+function updateFixtureTypeDropdown() {
+    const sel = document.getElementById('fixInstType');
+    if (!sel) return;
+    sel.innerHTML = '';
+    config.fixtures.types.forEach(type => {
+        const opt = document.createElement('option');
+        opt.value = type.id;
+        opt.textContent = `${type.name} (${type.width}x${type.height})`;
+        sel.appendChild(opt);
+    });
+}
+
+// --- Fixture Instance CRUD ---
+function addFixtureInstanceUI() {
+    const typeId = document.getElementById('fixInstType')?.value;
+    if (!typeId) { showStatus('Add a fixture type first'); return; }
+    addFixtureInstance(typeId, '', 'top-left', 0, 0);
+}
+
+function addFixtureInstance(typeId, name, corner, x, y) {
+    const type = config.fixtures.types.find(t => t.id === typeId);
+    if (!type) return;
+
+    const id = 'fi_' + (config.fixtures.nextId++);
+    const colorIndex = config.fixtures.nextColorIdx % config.fixtures.colors.length;
+    config.fixtures.nextColorIdx++;
+
+    const instName = name || `${type.name}_${config.fixtures.instances.filter(i => i.typeId === typeId).length + 1}`;
+
+    config.fixtures.instances.push({
+        id, typeId, name: instName,
+        startCorner: corner || 'top-left',
+        x: parseInt(x) || 0,
+        y: parseInt(y) || 0,
+        colorIndex
+    });
+
+    renderFixtureInstanceList();
+    renderFixtureOverlay();
+    showStatus(`Fixture "${instName}" added at (${x}, ${y})`);
+}
+
+function removeFixtureInstance(instId) {
+    config.fixtures.instances = config.fixtures.instances.filter(i => i.id !== instId);
+    renderFixtureInstanceList();
+    renderFixtureOverlay();
+}
+
+function updateFixtureInstance(instId, field, value) {
+    const inst = config.fixtures.instances.find(i => i.id === instId);
+    if (!inst) return;
+
+    if (field === 'x' || field === 'y') {
+        inst[field] = parseInt(value) || 0;
+    } else {
+        inst[field] = value;
+    }
+    renderFixtureOverlay();
+}
+
+function clearAllFixtureInstances() {
+    if (config.fixtures.instances.length === 0) return;
+    if (!confirm(`Clear all ${config.fixtures.instances.length} fixture instances?`)) return;
+    config.fixtures.instances = [];
+    config.fixtures.nextColorIdx = 0;
+    renderFixtureInstanceList();
+    clearFixtureOverlay();
+    showStatus('All fixture instances cleared');
+}
+
+function autoPlaceFixtures() {
+    const typeId = document.getElementById('fixInstType')?.value;
+    const type = config.fixtures.types.find(t => t.id === typeId);
+    if (!type) { showStatus('Select a fixture type first'); return; }
+
+    const cols = Math.floor(W / type.width);
+    const rows = Math.floor(H / type.height);
+    if (cols === 0 || rows === 0) {
+        showStatus(`Grid too small for ${type.width}x${type.height} fixtures`);
+        return;
+    }
+
+    for (let gy = 0; gy < rows; gy++) {
+        for (let gx = 0; gx < cols; gx++) {
+            addFixtureInstance(typeId, '', 'top-left', gx * type.width, gy * type.height);
+        }
+    }
+    showStatus(`Auto-placed ${cols * rows} "${type.name}" fixtures`);
+}
+
+function calcMaxFixtures(typeId) {
+    const type = config.fixtures.types.find(t => t.id === typeId);
+    if (!type) return 0;
+    return Math.floor(W / type.width) * Math.floor(H / type.height);
+}
+
+function updateFixtureMaxInfo() {
+    const el = document.getElementById('fixtureMaxInfo');
+    if (!el) return;
+    const typeId = document.getElementById('fixInstType')?.value;
+    if (!typeId) { el.textContent = ''; return; }
+    const max = calcMaxFixtures(typeId);
+    const current = config.fixtures.instances.filter(i => i.typeId === typeId).length;
+    el.textContent = `Max non-overlapping: ${max} | Current: ${current}`;
+}
+
+function renderFixtureInstanceList() {
+    const container = document.getElementById('fixtureInstanceList');
+    if (!container) return;
+    container.innerHTML = '';
+
+    config.fixtures.instances.forEach(inst => {
+        const type = config.fixtures.types.find(t => t.id === inst.typeId);
+        if (!type) return;
+
+        const color = config.fixtures.colors[inst.colorIndex] || '#666';
+        const oob = (inst.x + type.width > W) || (inst.y + type.height > H);
+
+        const div = document.createElement('div');
+        div.className = 'fixture-list-item';
+        div.style.borderLeftColor = color;
+        div.innerHTML = `
+            <span class="fi-swatch" style="background:${color};"></span>
+            <span class="fi-info" title="${inst.name} (${type.width}x${type.height}) @ ${inst.x},${inst.y}">
+                <b>${inst.name}</b> ${type.width}x${type.height}${oob ? '<span class="fixture-warn">OOB</span>' : ''}
+            </span>
+            <input type="number" value="${inst.x}" min="0" max="${W-1}" style="width:32px;font-size:10px;padding:2px;" title="X"
+                onchange="updateFixtureInstance('${inst.id}','x',this.value)">
+            <input type="number" value="${inst.y}" min="0" max="${H-1}" style="width:32px;font-size:10px;padding:2px;" title="Y"
+                onchange="updateFixtureInstance('${inst.id}','y',this.value)">
+            <select style="width:40px;font-size:9px;padding:1px;" title="Start Corner"
+                onchange="updateFixtureInstance('${inst.id}','startCorner',this.value)">
+                <option value="top-left" ${inst.startCorner==='top-left'?'selected':''}>TL</option>
+                <option value="top-right" ${inst.startCorner==='top-right'?'selected':''}>TR</option>
+                <option value="bottom-left" ${inst.startCorner==='bottom-left'?'selected':''}>BL</option>
+                <option value="bottom-right" ${inst.startCorner==='bottom-right'?'selected':''}>BR</option>
+            </select>
+            <button onclick="removeFixtureInstance('${inst.id}')" style="padding:1px 5px;font-size:10px;">x</button>
+        `;
+        container.appendChild(div);
+    });
+
+    updateFixtureMaxInfo();
+}
+
+// --- Fixture Overlay ---
+function toggleFixtureOverlay() {
+    config.fixtures.overlayVisible = !config.fixtures.overlayVisible;
+    const btn = document.getElementById('toggleFixtureOverlayBtn');
+    if (config.fixtures.overlayVisible) {
+        btn.classList.add('primary');
+        btn.textContent = 'Hide Fixtures';
+        renderFixtureOverlay();
+    } else {
+        btn.classList.remove('primary');
+        btn.textContent = 'Show Fixtures';
+        clearFixtureOverlay();
+    }
+}
+
+function clearFixtureOverlay() {
+    pixels.flat().forEach(p => {
+        p.element.style.outline = '';
+        p.element.style.outlineOffset = '';
+        // Remove fixture labels
+        const existing = p.element.querySelector('.fixture-label');
+        if (existing) existing.classList.remove('visible');
+    });
+}
+
+function renderFixtureOverlay() {
+    if (!config.fixtures.overlayVisible) return;
+    clearFixtureOverlay();
+
+    config.fixtures.instances.forEach(inst => {
+        const type = config.fixtures.types.find(t => t.id === inst.typeId);
+        if (!type) return;
+
+        const color = config.fixtures.colors[inst.colorIndex] || '#666';
+
+        for (let fy = 0; fy < type.height; fy++) {
+            for (let fx = 0; fx < type.width; fx++) {
+                const gr = inst.y + fy;
+                const gc = inst.x + fx;
+                if (gr < 0 || gr >= H || gc < 0 || gc >= W) continue;
+
+                const pixel = pixels[gr][gc];
+                const el = pixel.element;
+
+                // Build selective border for fixture edges
+                const borders = [];
+                if (fy === 0)               borders.push(`border-top:2px solid ${color}`);
+                if (fy === type.height - 1)  borders.push(`border-bottom:2px solid ${color}`);
+                if (fx === 0)               borders.push(`border-left:2px solid ${color}`);
+                if (fx === type.width - 1)   borders.push(`border-right:2px solid ${color}`);
+
+                // Apply as outline (doesn't displace layout)
+                if (borders.length > 0) {
+                    el.style.outline = `2px solid ${color}`;
+                    el.style.outlineOffset = '-2px';
+                }
+
+                // Add fixture name label to top-left cell of the fixture
+                if (fx === 0 && fy === 0) {
+                    let lbl = el.querySelector('.fixture-label');
+                    if (!lbl) {
+                        lbl = document.createElement('span');
+                        lbl.className = 'fixture-label';
+                        el.appendChild(lbl);
+                    }
+                    lbl.textContent = inst.name;
+                    lbl.style.background = color;
+                    lbl.style.color = '#000';
+                    lbl.classList.add('visible');
+                }
+            }
+        }
+    });
+}
+
+// --- Multi-Fixture MIDI Export ---
+function getFixtureMidiMapping(instance, fixtureType) {
+    // Build a mapping from grid coords to local note numbers for this fixture
+    const localRcToNote = new Map();
+    const fW = fixtureType.width;
+    const fH = fixtureType.height;
+    const corner = instance.startCorner;
+    const flipRow = corner.startsWith('bottom');
+    const flipCol = corner.endsWith('left');
+
+    let noteNum = config.startNote;
+
+    // Use the global mapping direction but within the fixture bounds
+    const dir = config.mappingDirection;
+
+    function addPos(localR, localC) {
+        const r = flipRow ? (fH - 1 - localR) : localR;
+        const c = flipCol ? (fW - 1 - localC) : localC;
+        const gridR = instance.y + r;
+        const gridC = instance.x + c;
+        localRcToNote.set(`${gridR},${gridC}`, noteNum++);
+    }
+
+    switch (dir) {
+        case 'snake-left':
+            for (let r = 0; r < fH; r++)
+                for (let c = 0; c < fW; c++) {
+                    const col = (r % 2 === 0) ? (fW - 1 - c) : c;
+                    addPos(r, col);
+                }
+            break;
+        case 'snake-right':
+            for (let r = 0; r < fH; r++)
+                for (let c = 0; c < fW; c++) {
+                    const col = (r % 2 === 0) ? c : (fW - 1 - c);
+                    addPos(r, col);
+                }
+            break;
+        case 'left-right':
+            for (let r = 0; r < fH; r++)
+                for (let c = 0; c < fW; c++) addPos(r, c);
+            break;
+        case 'right-left':
+            for (let r = 0; r < fH; r++)
+                for (let c = fW - 1; c >= 0; c--) addPos(r, c);
+            break;
+        default: // fallback: left-right
+            for (let r = 0; r < fH; r++)
+                for (let c = 0; c < fW; c++) addPos(r, c);
+            break;
+    }
+
+    return localRcToNote;
+}
+
+function extractFixtureFrames(instance, fixtureType) {
+    const localMapping = getFixtureMidiMapping(instance, fixtureType);
+    const fixtureFrames = [];
+
+    frames.forEach(frame => {
+        const fixtureNotes = [];
+
+        // Build lookup of global note -> note data for this frame
+        const frameNoteMap = new Map();
+        frame.notes.forEach(nd => frameNoteMap.set(nd.note, nd));
+
+        // Walk the fixture's grid positions
+        localMapping.forEach((localNote, rcKey) => {
+            const [gr, gc] = rcKey.split(',').map(Number);
+
+            // Out of grid bounds = silence
+            if (gr < 0 || gr >= H || gc < 0 || gc >= W) return;
+
+            // Look up global note for this grid position
+            const globalNote = rcToNote.get(rcKey);
+            if (globalNote === undefined) return;
+
+            // Check if this pixel is active in this frame
+            const nd = frameNoteMap.get(globalNote);
+            if (nd && nd.velocity > 0) {
+                fixtureNotes.push({
+                    note: localNote,
+                    velocity: nd.velocity,
+                    h: nd.h, s: nd.s, l: nd.l
+                });
+            }
+        });
+
+        fixtureFrames.push({ notes: fixtureNotes, duration: frame.duration });
+    });
+
+    return fixtureFrames;
+}
+
+function exportMIDIMultiFixture() {
+    if (!Array.isArray(frames) || frames.length === 0) {
+        showStatus('No frames to export');
+        return;
+    }
+    if (config.fixtures.instances.length === 0) {
+        showStatus('No fixture instances defined');
+        return;
+    }
+
+    const prefix = getExportPrefix('MIDI (Multi-Fixture)');
+    const exportVelocity = document.getElementById('exportVelocityToCC')?.checked || false;
+    const total = config.fixtures.instances.length;
+
+    const confirmMsg = `Export ${total} fixture MIDI files?\n\n` +
+        `Grid: ${W}x${H} | Fixtures: ${total}\n` +
+        `Frames: ${frames.length}`;
+
+    if (total > 3 && !confirm(confirmMsg)) {
+        showStatus('Export cancelled');
+        return;
+    }
+
+    showStatus(`Preparing ${total} fixture MIDI files...`);
+
+    // Sequential download helper (reuse pattern from existing export)
+    function triggerDownload(blob, filename) {
+        return new Promise(resolve => {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.style.display = 'none';
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            requestAnimationFrame(() => {
+                a.click();
+                setTimeout(() => {
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                    resolve();
+                }, 1200);
+            });
+        });
+    }
+
+    const queue = [];
+
+    config.fixtures.instances.forEach((inst, idx) => {
+        const type = config.fixtures.types.find(t => t.id === inst.typeId);
+        if (!type) return;
+
+        const fixtureFrames = extractFixtureFrames(inst, type);
+        const midiData = createMIDI(fixtureFrames, {
+            pixelToCCMapping: true,
+            exportVelocityToCC: exportVelocity
+        });
+
+        const blob = new Blob([midiData], { type: 'audio/midi' });
+        const safeName = inst.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 32);
+        const filename = `${prefix}_${safeName}_x${inst.x}y${inst.y}.mid`;
+        queue.push({ blob, filename });
+    });
+
+    // Sequential download
+    (async () => {
+        for (let i = 0; i < queue.length; i++) {
+            showStatus(`Downloading ${i + 1}/${queue.length}: ${queue[i].filename}`);
+            await triggerDownload(queue[i].blob, queue[i].filename);
+            await new Promise(r => setTimeout(r, 300));
+        }
+        showStatus(`Multi-fixture export complete: ${queue.length} files`);
+    })();
+}
+
+// Test function for pixel colors (wired to Test Colors button)
+function testPixelColors() {
+    // Set pixel 0,0 to red
+    const p1 = pixels[0][0];
+    p1.velocity = 127; p1.h = 0; p1.s = 127; p1.l = 64;
+    updatePixelAppearance(p1);
+
+    // Set pixel 1,1 to green
+    if (pixels[1] && pixels[1][1]) {
+        const p2 = pixels[1][1];
+        p2.velocity = 127; p2.h = 42; p2.s = 127; p2.l = 64;
+        updatePixelAppearance(p2);
+    }
+
+    // Set pixel 2,2 to blue
+    if (pixels[2] && pixels[2][2]) {
+        const p3 = pixels[2][2];
+        p3.velocity = 127; p3.h = 85; p3.s = 127; p3.l = 64;
+        updatePixelAppearance(p3);
+    }
+
+    showStatus('Test colors applied: red, green, blue');
+}
+
+// Initialize on load
+window.addEventListener('load', init);
+
+// Enhanced keyboard shortcuts now handled in setupKeyboardShortcuts()
+</script>
+
+</body>
+</html>
